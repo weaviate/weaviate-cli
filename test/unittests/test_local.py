@@ -20,6 +20,7 @@ from weaviate_cli.managers.local_manager import (
     LOCAL_PROJECT_NAME,
     MANAGED_LABEL,
     MODE_LABEL,
+    SOURCE_FILE_LABEL,
     TRANSFORMERS_IMAGE,
     VECTORIZER_LABEL,
     WEAVIATE_LATEST_IMAGE,
@@ -48,9 +49,9 @@ def _container_inspect_entry(
     labels: dict[str, str] = {
         COMPOSE_PROJECT_LABEL: LOCAL_PROJECT_NAME,
         COMPOSE_SERVICE_LABEL: service,
+        MANAGED_LABEL: "true",
     }
     if mode == "default":
-        labels[MANAGED_LABEL] = "true"
         labels[MODE_LABEL] = "default"
         if vectorizer is not None:
             labels[VECTORIZER_LABEL] = vectorizer
@@ -83,13 +84,15 @@ def isolate_docker_context(monkeypatch):
     monkeypatch.delenv("DOCKER_HOST", raising=False)
 
 
-def _local_socket(runner):
+def _local_socket(runner, *, empty_storage=True):
     host = "unix:///fixture/docker.sock"
 
     def pinned(args, stdin_text):
         if args[:3] == ["docker", "context", "inspect"]:
             return CommandResult(0, host, "")
         assert args[:3] == ["docker", "--host", host]
+        if empty_storage and args[3:5] in (["network", "ls"], ["volume", "ls"]):
+            return CommandResult(0, "", "")
         return runner(["docker", *args[3:]], stdin_text)
 
     return pinned
@@ -137,6 +140,14 @@ def test_template_and_default_compose_yaml_contents():
     assert TRANSFORMERS_IMAGE not in default_none
     assert "  vectorizer:" not in default_none
     assert f'{VECTORIZER_LABEL}: "none"' in default_none
+    assert (
+        f'networks:\n  default:\n    labels:\n      {MANAGED_LABEL}: "true"'
+        in default_none
+    )
+    assert (
+        f'volumes:\n  weaviate_data:\n    labels:\n      {MANAGED_LABEL}: "true"'
+        in default_none
+    )
 
 
 def test_local_start_fresh_default_pulls_missing_images_and_waits():
@@ -407,9 +418,11 @@ def test_local_start_custom_compose_discovers_custom_ports(tmp_path):
     compose_path.write_text(render_template_compose_yaml(), encoding="utf-8")
     created = False
     checked_urls: list[str] = []
+    overlay: dict[str, Any] = {}
+    removals = []
 
     def runner(args: Sequence[str], stdin_text: str | None) -> CommandResult:
-        nonlocal created
+        nonlocal created, overlay
         cmd = list(args)
         if cmd[:2] == ["docker", "info"]:
             return CommandResult(0, "29.5.2\n", "")
@@ -417,30 +430,78 @@ def test_local_start_custom_compose_discovers_custom_ports(tmp_path):
             return CommandResult(0, "v5\n", "")
         if cmd[:2] == ["docker", "ps"]:
             return CommandResult(0, "c1\n" if created else "", "")
-        if cmd[:2] == ["docker", "compose"] and "up" in cmd:
-            created = True
-            assert str(compose_path.resolve()) in cmd
-            assert stdin_text is None
-            return CommandResult(0, "", "")
-        if cmd[:2] == ["docker", "inspect"]:
+        if cmd[-3:] == ["config", "--format", "json"]:
             return CommandResult(
                 0,
                 json.dumps(
-                    [
-                        _container_inspect_entry(
-                            name="weaviate-cli-local-weaviate-1",
-                            service="weaviate",
-                            image=WEAVIATE_PINNED_IMAGE,
-                            http_port=8099,
-                            grpc_port=50099,
-                            mode="compose",
-                            vectorizer=None,
-                            compose_file=str(compose_path.resolve()),
-                        )
-                    ]
+                    {
+                        "services": {"weaviate": {}, "vectorizer": {}},
+                        "networks": {"default": {}, "shared": {"external": True}},
+                        "volumes": {"weaviate_data": {}, "shared": {"external": True}},
+                    }
                 ),
                 "",
             )
+        if cmd[:2] == ["docker", "compose"] and "up" in cmd:
+            created = True
+            assert cmd[-6:] == [
+                "-f",
+                str(compose_path.resolve()),
+                "-f",
+                "-",
+                "up",
+                "-d",
+            ]
+            assert stdin_text is not None
+            overlay = json.loads(stdin_text)
+            assert set(overlay["services"]) == {"weaviate", "vectorizer"}
+            for service in overlay["services"].values():
+                assert service["labels"][MANAGED_LABEL] == "true"
+                assert service["labels"][SOURCE_FILE_LABEL] == str(
+                    compose_path.resolve()
+                )
+            assert overlay["networks"] == {
+                "default": {"labels": {MANAGED_LABEL: "true"}}
+            }
+            assert overlay["volumes"] == {
+                "weaviate_data": {"labels": {MANAGED_LABEL: "true"}}
+            }
+            return CommandResult(0, "", "")
+        if cmd[:2] == ["docker", "inspect"]:
+            entry = _container_inspect_entry(
+                name="weaviate-cli-local-weaviate-1",
+                service="weaviate",
+                image=WEAVIATE_PINNED_IMAGE,
+                http_port=8099,
+                grpc_port=50099,
+                mode="compose",
+            )
+            entry["Config"]["Labels"] = {
+                COMPOSE_PROJECT_LABEL: LOCAL_PROJECT_NAME,
+                COMPOSE_SERVICE_LABEL: "weaviate",
+                COMPOSE_CONFIG_FILES_LABEL: f"{compose_path},-",
+                **overlay["services"]["weaviate"]["labels"],
+            }
+            return CommandResult(0, json.dumps([entry]), "")
+        if cmd[1] in ("network", "volume"):
+            kind, op = cmd[1:3]
+            name = "default" if kind == "network" else "weaviate_data"
+            if op == "ls":
+                resource_id = "e" * 64 if kind == "network" else name
+                return CommandResult(0, resource_id if created else "", "")
+            if op == "inspect":
+                labels = {
+                    COMPOSE_PROJECT_LABEL: LOCAL_PROJECT_NAME,
+                    **overlay[kind + "s"][name]["labels"],
+                }
+                return CommandResult(
+                    0,
+                    json.dumps([{"Name": name, "Id": "e" * 64, "Labels": labels}]),
+                    "",
+                )
+        if "rm" in cmd:
+            removals.append(cmd)
+            return CommandResult(0, "", "")
         raise AssertionError(f"Unexpected docker call: {cmd}")
 
     def ready_check(url: str) -> int:
@@ -448,7 +509,7 @@ def test_local_start_custom_compose_discovers_custom_ports(tmp_path):
         return 200
 
     manager = LocalManager(
-        runner=_local_socket(runner),
+        runner=_local_socket(runner, empty_storage=False),
         port_checker=lambda _: False,
         http_ready_checker=ready_check,
         mcp_probe=lambda url, _: {
@@ -464,6 +525,9 @@ def test_local_start_custom_compose_discovers_custom_ports(tmp_path):
     assert res["grpc_url"] == "127.0.0.1:50099"
     assert res["compose_file"] == str(compose_path.resolve())
     assert "http://127.0.0.1:8099/v1/.well-known/ready" in checked_urls
+    assert manager.destroy()["destroyed"] is True
+    assert len(removals) == 3
+    assert removals[-1] == ["docker", "volume", "rm", "--", "weaviate_data"]
 
 
 def test_local_start_fails_fast_on_unmanaged_port_conflict_without_touching_it():
@@ -627,10 +691,23 @@ def test_local_stop_logs_and_destroy_only_target_managed_project():
             return CommandResult(0, "ready\n", "")
         if cmd[:3] == ["docker", "network", "ls"]:
             assert f"label={COMPOSE_PROJECT_LABEL}={LOCAL_PROJECT_NAME}" in cmd
-            return CommandResult(0, "weaviate-cli-local_default\n", "")
+            assert "--no-trunc" in cmd and cmd[-1] == "{{.ID}}"
+            return CommandResult(0, "e" * 64, "")
         if cmd[:3] == ["docker", "volume", "ls"]:
             assert f"label={COMPOSE_PROJECT_LABEL}={LOCAL_PROJECT_NAME}" in cmd
             return CommandResult(0, "weaviate-cli-local_weaviate_data\n", "")
+        if cmd[1:3] in (["network", "inspect"], ["volume", "inspect"]):
+            entry = {
+                "Name": "weaviate-cli-local_default"
+                if cmd[1] == "network"
+                else cmd[-1],
+                "Id": "e" * 64,
+                "Labels": {
+                    COMPOSE_PROJECT_LABEL: LOCAL_PROJECT_NAME,
+                    MANAGED_LABEL: "true",
+                },
+            }
+            return CommandResult(0, json.dumps([entry]), "")
         if cmd[:2] in (["docker", "rm"], ["docker", "network"], ["docker", "volume"]):
             removed_calls.append(cmd)
             return CommandResult(0, "", "")
@@ -650,14 +727,19 @@ def test_local_stop_logs_and_destroy_only_target_managed_project():
     assert bad_svc.value.code == "LOCAL_SERVICE_NOT_FOUND"
     assert bad_svc.value.exit_code == ExitCode.NOT_FOUND
 
-    destroy_res = manager.destroy()
+    destroy_res = LocalManager(
+        runner=_local_socket(runner, empty_storage=False)
+    ).destroy()
     assert destroy_res["destroyed"] is True
     assert destroy_res["removed_containers"] == ["weaviate-cli-local-weaviate-1"]
     assert destroy_res["removed_networks"] == ["weaviate-cli-local_default"]
     assert destroy_res["removed_volumes"] == ["weaviate-cli-local_weaviate_data"]
     container_id = hashlib.sha256(b"weaviate-cli-local-weaviate-1").hexdigest()
     assert removed_calls[0] == ["docker", "rm", "-f", container_id]
-    assert len(removed_calls) == 3
+    assert removed_calls[1:] == [
+        ["docker", "network", "rm", "--", "e" * 64],
+        ["docker", "volume", "rm", "--", "weaviate-cli-local_weaviate_data"],
+    ]
 
 
 @pytest.mark.parametrize(
@@ -674,16 +756,85 @@ def test_destroy_reports_discovery_and_cleanup_failures(failure, message):
             return CommandResult(1, "", "docker refused")
         if args[1] in ("info", "ps"):
             return CommandResult(0, "", "")
+        if args[1:3] == ["network", "inspect"]:
+            return CommandResult(
+                0,
+                json.dumps(
+                    [
+                        {
+                            "Name": "managed-net",
+                            "Id": "e" * 64,
+                            "Labels": {
+                                COMPOSE_PROJECT_LABEL: LOCAL_PROJECT_NAME,
+                                MANAGED_LABEL: "true",
+                            },
+                        }
+                    ]
+                ),
+                "",
+            )
         assert (
             args[2] == "ls"
             and f"label={COMPOSE_PROJECT_LABEL}={LOCAL_PROJECT_NAME}" in args
         )
-        return CommandResult(0, "managed-net" if args[1] == "network" else "", "")
+        return CommandResult(0, "e" * 64 if args[1] == "network" else "", "")
 
     with pytest.raises(CLIError, match=message) as err:
-        LocalManager(runner=runner).destroy()
+        LocalManager(runner=_local_socket(runner, empty_storage=False)).destroy()
     assert err.value.code == "DOCKER_ERROR" and err.value.exit_code == ExitCode.RUNTIME
     assert "docker refused" in err.value.message
+
+
+@pytest.mark.parametrize("action", ["start", "destroy"])
+@pytest.mark.parametrize("unmarked", ["container", "network", "volume"])
+def test_unmarked_project_resource_blocks_all_mutation(action, unmarked, tmp_path):
+    path = tmp_path / "custom.yml"
+    path.write_text("services: {}")
+    owner = {COMPOSE_PROJECT_LABEL: LOCAL_PROJECT_NAME, MANAGED_LABEL: "true"}
+
+    def runner(args, stdin_text):
+        if args[1] == "info" or args[1:] == ["compose", "version"]:
+            return CommandResult(0, "ok", "")
+        if args[1] == "ps":
+            return CommandResult(0, "c1\nc2", "")
+        if args[1] == "inspect":
+            entries = [
+                _container_inspect_entry(
+                    name=name, service=name, image="fixture", mode="compose"
+                )
+                for name in ("one", "two")
+            ]
+            if unmarked == "container":
+                del entries[1]["Config"]["Labels"][MANAGED_LABEL]
+            return CommandResult(0, json.dumps(entries), "")
+        if args[1] in ("network", "volume"):
+            kind = args[1]
+            if args[2] == "ls":
+                assert f"label={COMPOSE_PROJECT_LABEL}={LOCAL_PROJECT_NAME}" in args
+                return CommandResult(0, "a" * 64 if kind == "network" else kind, "")
+            if args[2] == "inspect":
+                labels = (
+                    {COMPOSE_PROJECT_LABEL: LOCAL_PROJECT_NAME}
+                    if kind == unmarked
+                    else owner
+                )
+                return CommandResult(
+                    0,
+                    json.dumps([{"Name": kind, "Id": "a" * 64, "Labels": labels}]),
+                    "",
+                )
+        pytest.fail(f"Unexpected Docker call before ownership was established: {args}")
+
+    manager = LocalManager(runner=_local_socket(runner, empty_storage=False))
+    with pytest.raises(CLIError) as error:
+        if action == "start":
+            manager.start(compose_file=str(path))
+        else:
+            manager.destroy()
+    assert error.value.code == "LOCAL_OWNERSHIP_UNVERIFIED"
+    assert error.value.exit_code == ExitCode.NOT_FOUND
+    assert unmarked in error.value.message
+    assert "manually" in (error.value.hint or "")
 
 
 def test_local_cli_template_outputs_raw_yaml_without_docker(cli_runner: CliRunner):

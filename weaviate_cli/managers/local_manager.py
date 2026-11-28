@@ -39,6 +39,7 @@ COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
 COMPOSE_CONFIG_FILES_LABEL = "com.docker.compose.project.config_files"
 MANAGED_LABEL = "weaviate-cli.managed"
+SOURCE_FILE_LABEL = "weaviate-cli.compose-file"
 MODE_LABEL = "weaviate-cli.mode"
 VECTORIZER_LABEL = "weaviate-cli.vectorizer"
 
@@ -216,8 +217,14 @@ def render_default_compose_yaml(*, vectorizer: VectorizerMode = "transformers") 
         )
     lines.extend(
         [
+            "networks:",
+            "  default:",
+            "    labels:",
+            f'      {MANAGED_LABEL}: "true"',
             "volumes:",
             "  weaviate_data:",
+            "    labels:",
+            f'      {MANAGED_LABEL}: "true"',
         ]
     )
     return "\n".join(lines) + "\n"
@@ -368,7 +375,7 @@ def _extract_project_metadata(containers: list[dict[str, Any]]) -> dict[str, Any
             mode = "default"
         if labels.get(VECTORIZER_LABEL):
             vectorizer = labels[VECTORIZER_LABEL]
-        cfg = labels.get(COMPOSE_CONFIG_FILES_LABEL)
+        cfg = labels.get(SOURCE_FILE_LABEL) or labels.get(COMPOSE_CONFIG_FILES_LABEL)
         if cfg and cfg != "-" and compose_file is None:
             compose_file = cfg
 
@@ -551,11 +558,13 @@ class LocalManager:
                 exit_code=ExitCode.RUNTIME,
             ) from exc
 
-        if not isinstance(parsed, list):
-            return []
-        return [
-            _parse_container_summary(item) for item in parsed if isinstance(item, dict)
-        ]
+        if (
+            not isinstance(parsed, list)
+            or len(parsed) != len(ids)
+            or not all(isinstance(item, dict) for item in parsed)
+        ):
+            raise CLIError("DOCKER_ERROR", "Incomplete container inspection.")
+        return [_parse_container_summary(item) for item in parsed]
 
     def _find_unmanaged_containers_on_port(self, port: int) -> list[str]:
         res = self._run_docker(
@@ -813,7 +822,7 @@ class LocalManager:
         if not (host.startswith("unix:///") or host.startswith("npipe:////./pipe/")):
             raise CLIError(
                 "NONLOCAL_DOCKER_ENDPOINT",
-                "Local startup requires a local Docker socket or named pipe.",
+                "This operation requires a local Docker socket or named pipe.",
                 exit_code=ExitCode.USAGE,
             )
         return host
@@ -822,7 +831,7 @@ class LocalManager:
         self, vectorizer: VectorizerMode, resolved_compose: str | None
     ) -> dict[str, Any]:
         self._ensure_docker_ready(require_compose=True)
-        existing = self._inspect_project_containers()
+        existing, _, _ = self._owned_project_resources()
         action = "created"
 
         if existing:
@@ -919,17 +928,43 @@ class LocalManager:
         compose_file: str | None = None,
         stdin_yaml: str | None = None,
     ) -> None:
-        cmd = [
-            "docker",
-            "compose",
-            "-p",
-            self.project,
-            "-f",
-            compose_file if compose_file is not None else "-",
-            "up",
-            "-d",
-        ]
-        res = self._run_docker(cmd, stdin_text=stdin_yaml)
+        cmd = ["docker", "compose", "-p", self.project, "-f", compose_file or "-"]
+        if compose_file is not None:
+            # Let Compose resolve interpolation, active profiles, and the implicit
+            # default network. Only send ownership labels in the override file.
+            config = self._run_docker([*cmd, "config", "--format", "json"])
+            if config.returncode:
+                raise CLIError(
+                    "INVALID_COMPOSE_FILE",
+                    "Could not resolve the custom Compose configuration.",
+                    exit_code=ExitCode.USAGE,
+                )
+            try:
+                model = json.loads(config.stdout)
+            except json.JSONDecodeError as exc:
+                raise CLIError(
+                    "DOCKER_ERROR", "Compose returned invalid configuration JSON."
+                ) from exc
+            labels = {MANAGED_LABEL: "true"}
+            service_labels = {
+                **labels,
+                MODE_LABEL: "compose",
+                SOURCE_FILE_LABEL: compose_file.replace("$", "$$"),
+            }
+            overlay = {
+                "services": {
+                    name: {"labels": service_labels} for name in model["services"]
+                }
+            }
+            for kind in ("networks", "volumes"):
+                overlay[kind] = {
+                    name: {"labels": labels}
+                    for name, spec in model.get(kind, {}).items()
+                    if not spec.get("external")
+                }
+            stdin_yaml = json.dumps(overlay)
+            cmd.extend(["-f", "-"])
+        res = self._run_docker([*cmd, "up", "-d"], stdin_text=stdin_yaml)
         if res.returncode != 0:
             self._raise_compose_or_port_error(res)
 
@@ -1040,24 +1075,86 @@ class LocalManager:
             "logs": combined,
         }
 
-    def _list_project_resources(self, kind: Literal["network", "volume"]) -> list[str]:
+    def _require_owner(self, kind: str, name: str, labels: Any) -> None:
+        if (
+            not isinstance(labels, dict)
+            or labels.get(COMPOSE_PROJECT_LABEL) != self.project
+            or labels.get(MANAGED_LABEL) != "true"
+        ):
+            raise CLIError(
+                "LOCAL_OWNERSHIP_UNVERIFIED",
+                f"Cannot verify CLI ownership of {kind} '{name}'. No resources were modified.",
+                exit_code=ExitCode.NOT_FOUND,
+                hint="Inspect the project manually. Unmarked legacy and unrelated resources are not adopted; clean them up manually if appropriate.",
+            )
+
+    def _owned_project_resources(
+        self,
+    ) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, str]]:
+        containers = self._inspect_project_containers()
+        for item in containers:
+            self._require_owner("container", item["name"], item["labels"])
+        return containers, self._owned_storage("network"), self._owned_storage("volume")
+
+    def _owned_storage(self, kind: Literal["network", "volume"]) -> dict[str, str]:
+        """Map verified network IDs or volume names to names for the removal receipt."""
         label_filter = f"label={COMPOSE_PROJECT_LABEL}={self.project}"
+        # Network names need not be unique. Volumes have no separate Docker ID.
+        listing = (
+            ["--no-trunc", "--format", "{{.ID}}"]
+            if kind == "network"
+            else ["--format", "{{.Name}}"]
+        )
         result = self._run_docker(
-            ["docker", kind, "ls", "--filter", label_filter, "--format", "{{.Name}}"]
+            ["docker", kind, "ls", "--filter", label_filter, *listing]
         )
         if result.returncode != 0:
             raise CLIError(
                 "DOCKER_ERROR",
                 f"Failed to list local {kind}s: {(result.stderr or result.stdout).strip()}",
             )
-        return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        selected = result.stdout.splitlines()
+        if not selected:
+            return {}
+        inspected = self._run_docker(["docker", kind, "inspect", "--", *selected])
+        if inspected.returncode:
+            raise CLIError("DOCKER_ERROR", f"Could not inspect all project {kind}s.")
+        resources: dict[str, str] = {}
+        try:
+            entries = json.loads(inspected.stdout)
+        except json.JSONDecodeError as exc:
+            raise CLIError("DOCKER_ERROR", f"Invalid {kind} inspection.") from exc
+        if not isinstance(entries, list) or not all(
+            isinstance(entry, dict) and isinstance(entry.get("Name"), str)
+            for entry in entries
+        ):
+            raise CLIError("DOCKER_ERROR", f"Invalid {kind} inspection.")
+        for entry in entries:
+            name = entry["Name"]
+            self._require_owner(kind, name, entry.get("Labels"))
+            operand = entry.get("Id") if kind == "network" else name
+            if not operand or (
+                kind == "network" and not re.fullmatch(r"[a-f0-9]{64}", operand)
+            ):
+                raise CLIError(
+                    "DOCKER_ERROR", f"Missing full {kind} identity for '{name}'."
+                )
+            resources[operand] = name
+        if set(resources) != set(selected) or len(resources) != len(entries):
+            raise CLIError("DOCKER_ERROR", f"Incomplete {kind} inspection.")
+        return resources
 
     def destroy(self) -> dict[str, Any]:
-        """Remove all containers, networks, and volumes owned by `weaviate-cli-local`."""
+        """Remove the owned project, refusing all removal if any ownership check fails."""
+        self._docker_host = self._local_docker_host()
+        try:
+            return self._destroy_on_local_host()
+        finally:
+            self._docker_host = None
+
+    def _destroy_on_local_host(self) -> dict[str, Any]:
         self._ensure_docker_ready(require_compose=False)
-        containers = self._inspect_project_containers()
-        networks = self._list_project_resources("network")
-        volumes = self._list_project_resources("volume")
+        containers, networks, volumes = self._owned_project_resources()
 
         if not containers and not networks and not volumes:
             warnings: list[str] = []
@@ -1097,24 +1194,24 @@ class LocalManager:
 
         removed_networks: list[str] = []
         if networks:
-            net_res = self._run_docker(["docker", "network", "rm", *networks])
+            net_res = self._run_docker(["docker", "network", "rm", "--", *networks])
             if net_res.returncode != 0:
                 raise CLIError(
                     "DOCKER_ERROR",
                     f"Failed to remove local networks: {(net_res.stderr or net_res.stdout).strip()}",
                 )
-            removed_networks = networks
+            removed_networks = list(networks.values())
 
         removed_volumes: list[str] = []
         if volumes:
-            vol_res = self._run_docker(["docker", "volume", "rm", *volumes])
+            vol_res = self._run_docker(["docker", "volume", "rm", "--", *volumes])
             if vol_res.returncode != 0:
                 raise CLIError(
                     code="DOCKER_ERROR",
                     message=f"Failed to remove local volumes: {(vol_res.stderr or vol_res.stdout).strip()}",
                     exit_code=ExitCode.RUNTIME,
                 )
-            removed_volumes = volumes
+            removed_volumes = list(volumes.values())
 
         return {
             "project": self.project,
