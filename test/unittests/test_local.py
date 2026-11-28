@@ -77,6 +77,43 @@ def cli_runner() -> CliRunner:
     return CliRunner(mix_stderr=False)
 
 
+@pytest.fixture(autouse=True)
+def isolate_docker_context(monkeypatch):
+    monkeypatch.delenv("DOCKER_CONTEXT", raising=False)
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+
+
+def _local_socket(runner):
+    host = "unix:///fixture/docker.sock"
+
+    def pinned(args, stdin_text):
+        if args[:3] == ["docker", "context", "inspect"]:
+            return CommandResult(0, host, "")
+        assert args[:3] == ["docker", "--host", host]
+        return runner(["docker", *args[3:]], stdin_text)
+
+    return pinned
+
+
+@pytest.mark.parametrize("source", ["active-context", "DOCKER_CONTEXT", "DOCKER_HOST"])
+def test_start_refuses_remote_daemon_without_mutation(monkeypatch, source):
+    remote = "ssh://fixture.test"
+    if source == "DOCKER_HOST":
+        monkeypatch.setenv(source, remote)
+    elif source == "DOCKER_CONTEXT":
+        monkeypatch.setenv("DOCKER_HOST", "unix:///fixture/docker.sock")
+        monkeypatch.setenv(source, "remote")
+
+    def runner(args, stdin_text):
+        assert source != "DOCKER_HOST" and args[:3] == ["docker", "context", "inspect"]
+        if source == "DOCKER_CONTEXT":
+            assert args[-1] == "remote"
+        return CommandResult(0, remote, "")
+
+    with pytest.raises(CLIError, match="local Docker socket"):
+        LocalManager(runner=runner).start()
+
+
 def test_template_and_default_compose_yaml_contents():
     tpl = render_template_compose_yaml()
     assert f"image: {WEAVIATE_PINNED_IMAGE}" in tpl
@@ -154,7 +191,7 @@ def test_local_start_fresh_default_pulls_missing_images_and_waits():
 
     ready_attempts = iter([None, 503, 200, 200])
     manager = LocalManager(
-        runner=runner,
+        runner=_local_socket(runner),
         port_checker=lambda _: False,
         http_ready_checker=lambda _: next(ready_attempts),
         mcp_probe=lambda url, _: {"endpoint": f"{url}/v1/mcp", "available": True},
@@ -215,7 +252,7 @@ def test_local_start_vectorizer_none_skips_sidecar():
         raise AssertionError(f"Unexpected docker call: {cmd}")
 
     manager = LocalManager(
-        runner=runner,
+        runner=_local_socket(runner),
         port_checker=lambda _: False,
         http_ready_checker=lambda _: 200,
         mcp_probe=lambda url, _: {"endpoint": f"{url}/v1/mcp", "available": True},
@@ -266,7 +303,7 @@ def test_local_start_idempotent_when_already_running_and_restarts_when_stopped()
         raise AssertionError(f"Unexpected docker call: {cmd}")
 
     manager = LocalManager(
-        runner=runner,
+        runner=_local_socket(runner),
         port_checker=lambda _: False,
         http_ready_checker=lambda _: 200,
         mcp_probe=lambda url, _: {"endpoint": f"{url}/v1/mcp", "available": True},
@@ -314,7 +351,7 @@ def test_degraded_default_start_only_restarts_stopped_vectorizer():
         return CommandResult(0, "vectorizer", "")
 
     manager = LocalManager(
-        runner=runner,
+        runner=_local_socket(runner),
         port_checker=lambda _: True,
         http_ready_checker=lambda _: 200,
         mcp_probe=lambda *_: {},
@@ -352,7 +389,7 @@ def test_local_start_detects_config_mismatch_across_modes_and_vectorizers(tmp_pa
             )
         raise AssertionError(f"Unexpected docker call: {cmd}")
 
-    manager = LocalManager(runner=runner, port_checker=lambda _: False)
+    manager = LocalManager(runner=_local_socket(runner), port_checker=lambda _: False)
 
     with pytest.raises(CLIError) as vec_err:
         manager.start(vectorizer="none")
@@ -411,7 +448,7 @@ def test_local_start_custom_compose_discovers_custom_ports(tmp_path):
         return 200
 
     manager = LocalManager(
-        runner=runner,
+        runner=_local_socket(runner),
         port_checker=lambda _: False,
         http_ready_checker=ready_check,
         mcp_probe=lambda url, _: {
@@ -442,7 +479,9 @@ def test_local_start_fails_fast_on_unmanaged_port_conflict_without_touching_it()
             return CommandResult(0, "", "")
         raise AssertionError(f"Should not run further docker commands: {cmd}")
 
-    manager = LocalManager(runner=runner, port_checker=lambda p: p == 8080)
+    manager = LocalManager(
+        runner=_local_socket(runner), port_checker=lambda p: p == 8080
+    )
     with pytest.raises(CLIError) as exc:
         manager.start()
     assert exc.value.code == "PORT_IN_USE"
@@ -469,7 +508,7 @@ def test_local_start_docker_unavailable_and_compose_missing():
             return CommandResult(1, "", "unknown command: compose")
         raise AssertionError(cmd)
 
-    manager_no_compose = LocalManager(runner=no_compose)
+    manager_no_compose = LocalManager(runner=_local_socket(no_compose))
     with pytest.raises(CLIError) as err2:
         manager_no_compose.start()
     assert err2.value.code == "DOCKER_COMPOSE_UNAVAILABLE"
@@ -523,7 +562,7 @@ def test_local_start_attaches_logs_on_timeout():
         raise AssertionError(cmd)
 
     manager = LocalManager(
-        runner=runner,
+        runner=_local_socket(runner),
         port_checker=lambda _: False,
         http_ready_checker=lambda _: None,
         ready_timeout=10.0,

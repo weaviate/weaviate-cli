@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import socket
 import subprocess
@@ -62,8 +63,15 @@ ProgressCallback = Callable[[str], None]
 def _default_command_runner(
     args: Sequence[str], stdin_text: str | None = None
 ) -> CommandResult:
+    # Compose and its child processes must not reselect an ambient context
+    # after startup has pinned the Docker socket on the command line.
+    env = None
+    if args[1:2] == ["--host"]:
+        env = {**os.environ, "DOCKER_HOST": args[2]}
+        env.pop("DOCKER_CONTEXT", None)
     completed = subprocess.run(
         list(args),
+        env=env,
         input=stdin_text,
         capture_output=True,
         text=True,
@@ -427,6 +435,7 @@ class LocalManager:
         monotonic_fn: Callable[[], float] = time.monotonic,
     ) -> None:
         self.project = project
+        self._docker_host: str | None = None
         self._runner: CommandRunner = (
             _default_command_runner if runner is None else runner
         )
@@ -455,6 +464,8 @@ class LocalManager:
         self, args: Sequence[str], *, stdin_text: str | None = None
     ) -> CommandResult:
         try:
+            if self._docker_host is not None:
+                args = [args[0], "--host", self._docker_host, *args[1:]]
             return self._runner(args, stdin_text)
         except FileNotFoundError as exc:
             raise CLIError(
@@ -770,6 +781,46 @@ class LocalManager:
                 )
             resolved_compose = str(path.resolve())
 
+        self._docker_host = self._local_docker_host()
+        try:
+            return self._start_on_local_host(vectorizer, resolved_compose)
+        finally:
+            self._docker_host = None
+
+    def _local_docker_host(self) -> str:
+        # Docker gives an explicit context precedence over DOCKER_HOST. Resolve
+        # it once so a context switch cannot redirect later startup commands.
+        context = os.environ.get("DOCKER_CONTEXT")
+        host = os.environ.get("DOCKER_HOST")
+        if context or not host:
+            cmd = [
+                "docker",
+                "context",
+                "inspect",
+                "--format",
+                '{{(index .Endpoints "docker").Host}}',
+            ]
+            if context:
+                cmd.append(context)
+            result = self._run_docker(cmd)
+            if result.returncode:
+                raise CLIError(
+                    "DOCKER_UNAVAILABLE",
+                    "Cannot resolve the active Docker endpoint.",
+                    exit_code=ExitCode.CONNECTIVITY,
+                )
+            host = result.stdout.strip()
+        if not (host.startswith("unix:///") or host.startswith("npipe:////./pipe/")):
+            raise CLIError(
+                "NONLOCAL_DOCKER_ENDPOINT",
+                "Local startup requires a local Docker socket or named pipe.",
+                exit_code=ExitCode.USAGE,
+            )
+        return host
+
+    def _start_on_local_host(
+        self, vectorizer: VectorizerMode, resolved_compose: str | None
+    ) -> dict[str, Any]:
         self._ensure_docker_ready(require_compose=True)
         existing = self._inspect_project_containers()
         action = "created"
