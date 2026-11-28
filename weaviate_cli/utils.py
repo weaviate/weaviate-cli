@@ -233,6 +233,10 @@ def parse_permission(perm: str) -> PermissionsCreateType:
         "groups",
     }
     parts = perm.split(":")
+    if any(not item.strip() for field in parts[1:] for item in field.split(",")):
+        raise ValueError(
+            "Permission selectors cannot contain empty items. Use '*' explicitly for unrestricted scope."
+        )
     action = parts[0]
     action_resource = action.split("_")[-1]
 
@@ -344,9 +348,7 @@ def parse_permission(perm: str) -> PermissionsCreateType:
 
     # Handle crud and partial crud cases
     if "_" in action:
-        action_parts = action.split("_", 2)
-        prefix = action_parts[0]
-        resource = action_parts[1] if len(action_parts) > 1 else None
+        prefix, resource = action.split("_", 1)
         if resource in crud_resources:
             if resource not in valid_resources:
                 # Find closest matching resource type
@@ -367,7 +369,7 @@ def parse_permission(perm: str) -> PermissionsCreateType:
                 actions = [prefix]
             else:
                 # Handle partial crud (curd, cr, ru, ud, etc)
-                if not all(c in action_map for c in prefix):
+                if not prefix or not all(c in action_map for c in prefix):
                     raise ValueError(f"Invalid crud combination: {prefix}")
                 actions = [action_map[c] for c in prefix]
 

@@ -15,6 +15,22 @@ def cli_runner():
     return CliRunner(mix_stderr=False)
 
 
+@pytest.mark.parametrize(
+    "action", ["create", "add-permission", "revoke-permission", "check-permission"]
+)
+@pytest.mark.parametrize(
+    "invalid", ["read_data:Books,", "read_collections_typo:Books", "_collections"]
+)
+def test_invalid_permission_rejects_entire_batch(cli_runner, action, invalid):
+    with patch("cli.ConfigManager") as config:
+        result = cli_runner.invoke(
+            main, ["role", action, "viewer", "-p", "read_mcp", "-p", invalid]
+        )
+    assert result.exit_code == 2, result.stdout
+    assert json.loads(result.stdout)["data"] is None
+    assert not config.return_value.get_client.return_value.roles.method_calls
+
+
 def test_main_without_config_file(cli_runner):
     result = cli_runner.invoke(main)
     assert result.exit_code == 0
