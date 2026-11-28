@@ -16,6 +16,7 @@ from weaviate_cli.managers.backup_manager import (
     BackupManager,
 )
 from weaviate_cli.runtime import (
+    CONFIRMATION_HINT,
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
     emit_captured_json_or_text,
@@ -388,7 +389,7 @@ def restore_backup_cli(
         yes=yes,
         command=command,
         message=f"Restoring backup '{backup_id}' modifies cluster data and requires --yes.",
-        hint=f"Re-run with 'weaviate-cli backup restore {backup_id} --backend {backend} --yes' after confirming.",
+        hint=CONFIRMATION_HINT,
     )
 
     client: WeaviateClient | None = None

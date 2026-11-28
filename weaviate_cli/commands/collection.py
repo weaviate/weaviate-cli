@@ -16,6 +16,7 @@ from weaviate_cli.defaults import UpdateCollectionDefaults
 from weaviate_cli.errors import CLIError, ExitCode
 from weaviate_cli.managers.collection_manager import CollectionManager
 from weaviate_cli.runtime import (
+    CONFIRMATION_HINT,
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
     emit_error,
@@ -974,10 +975,7 @@ def delete_vector_cli(
                     "is destructive and irreversible and requires --yes."
                 ),
                 exit_code=ExitCode.USAGE,
-                hint=(
-                    f"Re-run with 'weaviate-cli collection delete-vector {collection} "
-                    f"{vector_name} --yes' after confirming."
-                ),
+                hint=CONFIRMATION_HINT,
             ),
             command=command,
         )
@@ -1501,18 +1499,13 @@ def delete_collection_cli(
         )
     if not yes:
         target_label = "all collections" if delete_all else f"collection '{name}'"
-        rerun_cmd = (
-            "weaviate-cli collection delete --all --yes"
-            if delete_all
-            else f"weaviate-cli collection delete {name} --yes"
-        )
         emit_error(
             runtime,
             CLIError(
                 code="CONFIRMATION_REQUIRED",
                 message=f"Deleting {target_label} is destructive and requires --yes.",
                 exit_code=ExitCode.USAGE,
-                hint=f"Re-run with '{rerun_cmd}' after confirming.",
+                hint=CONFIRMATION_HINT,
             ),
             command=command,
         )

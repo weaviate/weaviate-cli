@@ -177,6 +177,28 @@ def test_destructive_operations_require_yes(cli_runner: CliRunner, argv: list[st
     mock_cfg.return_value.get_client.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["collection", "delete", "Articles"],
+        ["collection", "delete-vector", "Articles", "vec"],
+        ["tenant", "delete", "some tenant", "--collection", "Articles"],
+        ["backup", "restore", "bk", "--include", "Articles"],
+    ],
+)
+def test_confirmation_preserves_original_invocation(cli_runner, argv):
+    with patch("cli.ConfigManager") as config:
+        result = cli_runner.invoke(
+            main, ["--url", "https://stage.test", "--api-key", "sentinel", *argv]
+        )
+    assert result.exit_code == 2
+    hint = json.loads(result.stdout)["error"]["hint"]
+    assert "same invocation with --yes" in hint
+    assert "weaviate-cli" not in hint
+    assert "sentinel" not in result.stdout + result.stderr
+    config.return_value.get_client.assert_not_called()
+
+
 def test_replication_list_and_export_get_json_envelopes(cli_runner: CliRunner):
     client = MagicMock()
     client.cluster.replications.query.return_value = []

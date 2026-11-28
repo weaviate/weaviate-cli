@@ -728,7 +728,7 @@ class CollectionManager:
             "async": True,
             "note": (
                 f"Vector index drop for '{vector_name}' was accepted asynchronously. "
-                f"Run 'weaviate-cli collection get {collection}' to confirm removal from vectorConfig."
+                f"Use the same connection options with 'collection get {collection}' to confirm removal from vectorConfig."
             ),
         }
 
