@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import socket
 import subprocess
 import time
@@ -317,7 +318,7 @@ def _parse_container_summary(raw: dict[str, Any]) -> dict[str, Any]:
     full_id = str(raw.get("Id") or "")
 
     return {
-        "id": full_id[:12] if full_id else "",
+        "id": full_id,
         "name": raw_name,
         "service": service,
         "image": str(config.get("Image") or ""),
@@ -1028,7 +1029,13 @@ class LocalManager:
         removed_containers: list[str] = []
         if containers:
             cnames = [c["name"] for c in containers]
-            rm_res = self._run_docker(["docker", "rm", "-f", *cnames])
+            ids = [c["id"] for c in containers]
+            if not all(re.fullmatch(r"[a-f0-9]{64}", cid) for cid in ids):
+                raise CLIError(
+                    "DOCKER_ERROR",
+                    "Inspection did not return full container IDs; no resources removed.",
+                )
+            rm_res = self._run_docker(["docker", "rm", "-f", *ids])
             if rm_res.returncode != 0:
                 raise CLIError(
                     code="DOCKER_ERROR",

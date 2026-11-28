@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Sequence
 from typing import Any
@@ -63,7 +64,7 @@ def _container_inspect_entry(
         ports["50051/tcp"] = [{"HostIp": "127.0.0.1", "HostPort": str(grpc_port)}]
 
     return {
-        "Id": f"deadbeef{service:0<12}"[:16],
+        "Id": hashlib.sha256(name.encode()).hexdigest(),
         "Name": f"/{name}",
         "Config": {"Image": image, "Labels": labels, "Env": env or []},
         "State": {"Status": "running" if running else "exited", "Running": running},
@@ -615,6 +616,8 @@ def test_local_stop_logs_and_destroy_only_target_managed_project():
     assert destroy_res["removed_containers"] == ["weaviate-cli-local-weaviate-1"]
     assert destroy_res["removed_networks"] == ["weaviate-cli-local_default"]
     assert destroy_res["removed_volumes"] == ["weaviate-cli-local_weaviate_data"]
+    container_id = hashlib.sha256(b"weaviate-cli-local-weaviate-1").hexdigest()
+    assert removed_calls[0] == ["docker", "rm", "-f", container_id]
     assert len(removed_calls) == 3
 
 
