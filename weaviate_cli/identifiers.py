@@ -31,5 +31,6 @@ ALIAS = Identifier(
 PROPERTY = Identifier("property name", r"[_A-Za-z][_0-9A-Za-z]{0,230}")
 VECTOR = Identifier("vector name", r"[_A-Za-z][_0-9A-Za-z]{0,229}")
 BACKUP_OR_EXPORT_ID = Identifier("job ID", r"[a-z0-9_-]+")
+TENANT = Identifier("tenant name", r"[A-Za-z0-9_-]{1,64}")
 ROLE = Identifier("role name", r"[A-Za-z][-_0-9A-Za-z]{0,63}")
 DB_USER = Identifier("DB username", r"[A-Za-z][-_0-9A-Za-z@.]{0,127}")

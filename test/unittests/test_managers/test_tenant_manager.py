@@ -758,7 +758,7 @@ class TestUpdateTenants:
 
     def test_update_via_tenants_argument(self, mock_client: MagicMock, capsys) -> None:
         """
-        When the tenants argument (comma-separated string) is given,
+        When explicit tenant names are given,
         get_by_names is used to fetch those specific tenants.
         """
         manager, mock_collection = _make_manager_and_collection(mock_client)
@@ -776,7 +776,7 @@ class TestUpdateTenants:
             tenant_suffix="Tenant",
             number_tenants=1,
             state="cold",
-            tenants="Tenant-3",
+            tenants=["Tenant-3"],
             json_output=False,
         )
 
