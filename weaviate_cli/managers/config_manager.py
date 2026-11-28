@@ -113,6 +113,9 @@ class ConfigManager:
       4. --config-file <path>
       5. Default config file (~/.config/weaviate/config.json)
       6. Default localhost (localhost:8080, gRPC 50051)
+
+    Changing the REST origin discards inherited authentication and headers.
+    Supply the new origin's key alongside its URL or at a higher precedence.
     """
 
     default_file_path: str = ".config/weaviate/"
@@ -253,16 +256,27 @@ class ConfigManager:
     def _apply_url_override(self, raw_url: str) -> None:
         cleaned = raw_url.rstrip("/")
         previous = urlparse(self.rest_base_url)
+        previous_port = self.__get_port(previous)
+        # Custom SDK connections honor a profile's separate HTTP port even if
+        # its host URL omits the port.
+        if self.__is_url(str(self.config.get("host", ""))) and not (
+            self._is_weaviate_cloud_host(str(self.config["host"]))
+            and not self.config.get("grpc_host")
+        ):
+            previous_port = int(self.config.get("http_port") or previous_port)
         self.config["host"] = cleaned
         if self.__is_url(cleaned):
             self.config["http_port"] = self.__get_port(urlparse(cleaned))
         current = urlparse(self.rest_base_url)
-        if (
-            previous.scheme,
-            previous.hostname,
-            self.__get_port(previous),
-            previous.path,
-        ) != (current.scheme, current.hostname, self.__get_port(current), current.path):
+        origin_changed = (previous.scheme, previous.hostname, previous_port) != (
+            current.scheme,
+            current.hostname,
+            self.__get_port(current),
+        )
+        if origin_changed:
+            self.config.pop("auth", None)
+            self.config.pop("headers", None)
+        if origin_changed or previous.path != current.path:
             # A saved gRPC endpoint belongs to the old REST target. This layer's
             # explicit gRPC override, if supplied, is applied after the REST URL.
             self.config.pop("grpc_host", None)
