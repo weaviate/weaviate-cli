@@ -25,9 +25,9 @@ class Identifier(click.ParamType):
 # Collection mutations in the SDK capitalize the first character of the whole
 # string. Do not forward namespace-qualified names through that interface.
 COLLECTION = Identifier("collection name", r"[A-Z][_0-9A-Za-z]{0,254}")
-ALIAS = Identifier(
-    "alias name", r"(?:[a-z0-9][a-z0-9-]{1,34}[a-z0-9]:)?[A-Za-z][_0-9A-Za-z]{0,254}"
-)
+_QUALIFIED_NAME = r"(?:[a-z0-9][a-z0-9-]{1,34}[a-z0-9]:)?[A-Za-z][_0-9A-Za-z]{0,254}"
+QUALIFIED_COLLECTION = Identifier("collection name", _QUALIFIED_NAME)
+ALIAS = Identifier("alias name", _QUALIFIED_NAME)
 PROPERTY = Identifier("property name", r"[_A-Za-z][_0-9A-Za-z]{0,230}")
 VECTOR = Identifier("vector name", r"[_A-Za-z][_0-9A-Za-z]{0,229}")
 BACKUP_OR_EXPORT_ID = Identifier("job ID", r"[a-z0-9_-]+")

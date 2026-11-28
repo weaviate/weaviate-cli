@@ -14,7 +14,7 @@ from weaviate import WeaviateClient
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.defaults import UpdateCollectionDefaults
 from weaviate_cli.errors import CLIError, ExitCode
-from weaviate_cli.identifiers import COLLECTION, PROPERTY, VECTOR
+from weaviate_cli.identifiers import COLLECTION, PROPERTY, QUALIFIED_COLLECTION, VECTOR
 from weaviate_cli.managers.collection_manager import CollectionManager
 from weaviate_cli.runtime import (
     CONFIRMATION_HINT,
@@ -391,7 +391,9 @@ def list_collections_cli(ctx: click.Context, json_output: bool | None) -> None:
 
 
 @collection_group.command("get", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("name", shell_complete=collection_name_complete)
+@click.argument(
+    "name", type=QUALIFIED_COLLECTION, shell_complete=collection_name_complete
+)
 @click.option(
     "--json/--no-json",
     "json_output",

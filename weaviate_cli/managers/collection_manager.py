@@ -14,6 +14,8 @@ from weaviate.collections import Collection
 from weaviate.collections.classes.config import _CollectionConfigSimple
 from weaviate.collections.classes.config_vector_index import VectorFilterStrategy
 from weaviate.collections.classes.tenants import TenantActivityStatus
+from weaviate.connect import executor
+from weaviate.connect.v4 import _ExpectedStatusCodes
 from weaviate.exceptions import (
     InsufficientPermissionsError,
     MissingScopeError,
@@ -511,15 +513,26 @@ class CollectionManager:
 
     def get_collection(self, collection: str) -> dict[str, Any]:
         """Return the native /v1/schema dict for a single collection."""
-        if not self.client.collections.exists(collection):
+        # The typed SDK schema discards unknown fields and renames some index
+        # settings. Use the authenticated SDK transport without that conversion.
+        namespace, separator, name = collection.rpartition(":")
+        canonical = namespace + separator + name[:1].upper() + name[1:]
+        response = executor.result(
+            self.client._connection.get(
+                path=f"/schema/{canonical}",
+                status_codes=_ExpectedStatusCodes(
+                    ok_in=[200, 404], error="get collection schema"
+                ),
+            )
+        )
+        if response.status_code == 404:
             raise CLIError(
                 code="COLLECTION_NOT_FOUND",
                 message=f"Collection '{collection}' does not exist.",
                 exit_code=ExitCode.NOT_FOUND,
                 hint="Run 'weaviate-cli collection list' to see existing collections.",
             )
-        col_obj: Collection = self.client.collections.get(collection)
-        return col_obj.config.get().to_dict()
+        return response.json()
 
     def create_collection(
         self,

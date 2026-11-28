@@ -83,6 +83,25 @@ def test_role_list_uses_assignment_permissions(cli_runner, kind):
     client.roles.get.assert_not_called()
 
 
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+def test_collection_get_emits_native_schema(cli_runner, mode):
+    native = {
+        "class": "Articles",
+        "vectorIndexConfig": {"distance": "dot"},
+        "invertedIndexConfig": {"tokenizerUserDict": {"dict": "sample"}},
+    }
+    with patch("cli.ConfigManager") as config:
+        response = (
+            config.return_value.get_client.return_value._connection.get.return_value
+        )
+        response.status_code = 200
+        response.json.return_value = native
+        result = cli_runner.invoke(main, [mode, "collection", "get", "Articles"])
+    assert result.exit_code == 0
+    rendered = json.loads(result.stdout)
+    assert (rendered["data"] if mode == "--json" else rendered) == native
+
+
 def test_main_without_config_file(cli_runner):
     result = cli_runner.invoke(main)
     assert result.exit_code == 0
