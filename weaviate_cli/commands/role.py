@@ -302,6 +302,8 @@ def assign_role_cli(
                 message="Specify exactly one of --user or --group.",
                 exit_code=ExitCode.USAGE,
             )
+        if group_id is not None:
+            GroupManager.validate_grant_subject(group_id)
         client = get_client_from_context(ctx)
         if group_id:
             result = GroupManager(client).assign_roles(group_id, role_names)

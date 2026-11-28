@@ -44,3 +44,18 @@ def test_invalid_literal_target_rejected_before_connection(argv):
     assert result.exit_code == 2, result.stdout
     assert json.loads(result.stdout)["error"]["code"] == "USAGE_ERROR"
     config.return_value.get_client.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["group", "assign-role", "group:engineering"],
+        ["role", "assign", "--group", "group:engineering"],
+    ],
+)
+def test_grant_rejects_internal_group_subject(argv):
+    with patch("cli.ConfigManager") as config:
+        result = CliRunner(mix_stderr=False).invoke(main, [*argv, "--role", "reader"])
+    assert result.exit_code == 2
+    assert "reserved" in result.stdout
+    config.return_value.get_client.assert_not_called()
