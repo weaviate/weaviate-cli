@@ -312,7 +312,7 @@ class ConfigManager:
         host = str(self.config.get("host", self.default_host)).rstrip("/")
         if self.__is_url(host):
             return host
-        if host.endswith("weaviate.cloud"):
+        if self._is_weaviate_cloud_host(host):
             return f"https://{host}"
         http_port = int(self.config.get("http_port", self.default_port))
         scheme = "https" if http_port == 443 else "http"
@@ -354,7 +354,14 @@ class ConfigManager:
             return {"host": grpc_host, "port": port, "secure": port == 443}
 
         if cloud:
-            return {"host": f"grpc-{rest.hostname}", "port": 443, "secure": True}
+            hostname = rest.hostname or ""
+            ident, _, domain = hostname.partition(".")
+            grpc_hostname = (
+                f"{ident}.grpc.{domain}"
+                if hostname.endswith(".weaviate.network")
+                else f"grpc-{hostname}"
+            )
+            return {"host": grpc_hostname, "port": 443, "secure": True}
         if self.__is_url(raw_host) and rest.scheme == "https":
             return {"host": rest.hostname, "port": 443, "secure": True}
         port = int(configured_port or self.default_grpc_port)
@@ -449,9 +456,8 @@ class ConfigManager:
     def _is_weaviate_cloud_host(self, host: str) -> bool:
         cleaned = host.rstrip("/")
         if self.__is_url(cleaned):
-            hostname = urlparse(cleaned).hostname or ""
-            return hostname.endswith("weaviate.cloud")
-        return cleaned.endswith("weaviate.cloud")
+            cleaned = urlparse(cleaned).hostname or ""
+        return cleaned.lower().endswith((".weaviate.cloud", ".weaviate.network"))
 
     def get_client(self) -> weaviate.WeaviateClient:
         """Get synchronous Weaviate client from config."""

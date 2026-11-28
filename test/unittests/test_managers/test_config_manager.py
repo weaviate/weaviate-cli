@@ -288,6 +288,24 @@ def test_env_vars_override_config_file_and_connect_wcd():
                 assert kwargs["auth_credentials"].api_key == "env-secret"
 
 
+@pytest.mark.parametrize("prefix", ["", "https://"])
+def test_network_domain_uses_cloud_tls(prefix, tmp_path):
+    config = ConfigManager(
+        url=prefix + "instance.weaviate.network", env={"HOME": str(tmp_path)}
+    )
+    with patch("weaviate.connect_to_weaviate_cloud") as connect:
+        config.get_client()
+    assert (
+        connect.call_args.kwargs["cluster_url"] == prefix + "instance.weaviate.network"
+    )
+    assert config.rest_base_url == "https://instance.weaviate.network"
+    assert config.describe_connection()["grpc"] == {
+        "host": "instance.grpc.weaviate.network",
+        "port": 443,
+        "secure": True,
+    }
+
+
 def test_cli_flags_override_env_vars():
     env = {
         "WEAVIATE_URL": "https://env.c0.us-west3.gcp.weaviate.cloud",
