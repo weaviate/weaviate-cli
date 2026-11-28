@@ -47,6 +47,20 @@ def test_missing_alias_update_is_not_success(cli_runner, mode):
     client.close.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    "flags", [["--activate"], ["--deactivate"], ["--deactivate", "--revoke-key"]]
+)
+def test_unchanged_user_has_no_success_receipt(cli_runner, flags):
+    with patch("cli.ConfigManager") as config:
+        db = config.return_value.get_client.return_value.users.db
+        db.activate.return_value = db.deactivate.return_value = False
+        result = cli_runner.invoke(main, ["user", "update", "reader", *flags])
+    assert result.exit_code == 4
+    payload = json.loads(result.stdout)
+    assert payload["data"] is None
+    assert payload["error"]["code"] == "CONFLICT"
+
+
 def test_main_without_config_file(cli_runner):
     result = cli_runner.invoke(main)
     assert result.exit_code == 0

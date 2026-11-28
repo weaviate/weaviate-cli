@@ -389,6 +389,12 @@ def update_user_cli(
             revoke_key=revoke_key,
         )
 
+        if result is False and (activate or deactivate):
+            raise CLIError(
+                "CONFLICT",
+                f"User '{user_name}' was not changed.",
+                exit_code=ExitCode.NOT_FOUND,
+            )
         if rotate_api_key and isinstance(result, str):
             _deliver_user_key(
                 runtime, command, user_name, result, destination, include_key
