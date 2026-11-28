@@ -3,7 +3,7 @@ from collections.abc import Mapping
 
 import click
 from weaviate import WeaviateClient
-from weaviate.rbac.models import Role, RoleBase
+from weaviate.rbac.models import Role
 
 from weaviate_cli.defaults import (
     CreateRoleDefaults,
@@ -57,17 +57,17 @@ class RoleManager:
 
     def get_roles_from_user(
         self, user_name: str, user_type: str = GetRoleDefaults.user_type
-    ) -> Mapping[str, RoleBase]:
+    ) -> Mapping[str, Role]:
         try:
             if older_than_version(self.client, "1.30.0"):
                 return self.client.users.get_assigned_roles(user_id=user_name)
             if user_type == "db":
                 return self.client.users.db.get_assigned_roles(
-                    user_id=user_name, include_permissions=False
+                    user_id=user_name, include_permissions=True
                 )
             elif user_type == "oidc":
                 return self.client.users.oidc.get_assigned_roles(
-                    user_id=user_name, include_permissions=False
+                    user_id=user_name, include_permissions=True
                 )
             raise ValueError(f"Unsupported user type: {user_type}")
         except Exception as e:

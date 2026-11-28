@@ -61,6 +61,28 @@ def test_unchanged_user_has_no_success_receipt(cli_runner, flags):
     assert payload["error"]["code"] == "CONFLICT"
 
 
+@pytest.mark.parametrize("kind", ["db", "oidc"])
+def test_role_list_uses_assignment_permissions(cli_runner, kind):
+    with (
+        patch("cli.ConfigManager") as config,
+        patch(
+            "weaviate_cli.managers.role_manager.older_than_version", return_value=False
+        ),
+    ):
+        client = config.return_value.get_client.return_value
+        assigned = getattr(client.users, kind).get_assigned_roles
+        role = MagicMock()
+        role.name = "reader"
+        assigned.return_value = {"reader": role}
+        result = cli_runner.invoke(
+            main, ["role", "list", "--user", "alex", "--user-type", kind]
+        )
+    assert result.exit_code == 0, result.stdout
+    assert json.loads(result.stdout)["data"]["roles"][0]["name"] == "reader"
+    assigned.assert_called_once_with(user_id="alex", include_permissions=True)
+    client.roles.get.assert_not_called()
+
+
 def test_main_without_config_file(cli_runner):
     result = cli_runner.invoke(main)
     assert result.exit_code == 0

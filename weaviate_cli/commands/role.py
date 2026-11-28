@@ -132,13 +132,11 @@ def list_roles_cli(
         if mine:
             roles = list(role_man.role_of_current_user().values())
         elif user_name:
-            role_names = role_man.get_roles_from_user(
-                user_name=user_name, user_type=user_type
-            ).keys()
-            for r_name in role_names:
-                role = role_man.get_role(role_name=r_name)
-                if role is not None:
-                    roles.append(role)
+            roles = list(
+                role_man.get_roles_from_user(
+                    user_name=user_name, user_type=user_type
+                ).values()
+            )
         else:
             roles = list(role_man.get_all_roles().values())
 
