@@ -867,14 +867,14 @@ class CollectionManager:
                 filter_expired = _camel_or_snake(
                     ttl, "filterExpiredObjects", "filter_expired_objects"
                 )
-                if delete_on in ("_creationTimeUnix", "creationTime", "create"):
+                if delete_on == "_creationTimeUnix":
                     update_kwargs["object_ttl_config"] = (
                         wvc.Reconfigure.ObjectTTL.delete_by_creation_time(
                             time_to_live=default_ttl,
                             filter_expired_objects=filter_expired,
                         )
                     )
-                elif delete_on in ("_lastUpdateTimeUnix", "updateTime", "update"):
+                elif delete_on == "_lastUpdateTimeUnix":
                     update_kwargs["object_ttl_config"] = (
                         wvc.Reconfigure.ObjectTTL.delete_by_update_time(
                             time_to_live=default_ttl,
@@ -892,7 +892,7 @@ class CollectionManager:
                 else:
                     raise CLIError(
                         code="INVALID_TTL_CONFIG",
-                        message="objectTtlConfig requires 'enabled: false' or a valid 'deleteOn' target ('creationTime', 'updateTime', or a date property name).",
+                        message="objectTtlConfig requires 'enabled: false' or a valid 'deleteOn' target ('_creationTimeUnix', '_lastUpdateTimeUnix', or a date property name).",
                         exit_code=ExitCode.USAGE,
                     )
 

@@ -21,6 +21,26 @@ def mock_wvc_object_ttl():
         yield mock_reconfigure
 
 
+@pytest.mark.parametrize(
+    "clock",
+    [
+        "create",
+        "creationTime",
+        "update",
+        "updateTime",
+        "_creationTimeUnix",
+        "_lastUpdateTimeUnix",
+    ],
+)
+def test_declarative_ttl_preserves_delete_on(clock, mock_client):
+    mock_client.collections = MagicMock()
+    CollectionManager(mock_client).update_collection_from_spec(
+        "Books", {"objectTtlConfig": {"deleteOn": clock, "defaultTtl": 3600}}
+    )
+    update = mock_client.collections.get.return_value.config.update.call_args.kwargs
+    assert update["object_ttl_config"].model_dump()["deleteOn"] == clock
+
+
 def test_create_collection_from_spec(mock_client):
     mock_collections = MagicMock()
     mock_client.collections = mock_collections
