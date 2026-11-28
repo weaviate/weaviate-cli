@@ -93,6 +93,20 @@ def list_backups_cli(
             client.close()
 
 
+def _validate_selector(
+    ctx: click.Context, param: click.Parameter, value: str | None
+) -> str | None:
+    if value is not None:
+        names = [name.strip() for name in value.split(",")]
+        if not all(names):
+            raise click.BadParameter("Each list item must name a resource.")
+        if param.name in {"include", "exclude"} and any(":" in name for name in names):
+            raise click.BadParameter(
+                "Namespace-qualified backup filters are unsupported because the SDK rewrites the namespace."
+            )
+    return value
+
+
 @backup_group.command(
     "create",
     context_settings=DEFAULT_CONTEXT_SETTINGS,
@@ -113,11 +127,13 @@ def list_backups_cli(
 @click.option(
     "--include",
     default=CreateBackupDefaults.include,
+    callback=_validate_selector,
     help="Comma separated list of collections to include in the backup.",
 )
 @click.option(
     "--exclude",
     default=CreateBackupDefaults.exclude,
+    callback=_validate_selector,
     help="Comma separated list of collections to exclude from the backup.",
 )
 @click.option(
@@ -151,11 +167,13 @@ def list_backups_cli(
 @click.option(
     "--include-roles",
     default=CreateBackupDefaults.include_roles,
+    callback=_validate_selector,
     help="Comma separated list of RBAC role names to include in the backup.",
 )
 @click.option(
     "--include-users",
     default=CreateBackupDefaults.include_users,
+    callback=_validate_selector,
     help="Comma separated list of DB user IDs to include in the backup.",
 )
 @click.option(
@@ -311,11 +329,13 @@ def get_backup_cli(
 @click.option(
     "--include",
     default=RestoreBackupDefaults.include,
+    callback=_validate_selector,
     help="Comma separated list of collections to include in restore.",
 )
 @click.option(
     "--exclude",
     default=RestoreBackupDefaults.exclude,
+    callback=_validate_selector,
     help="Comma separated list of collections to exclude from restore.",
 )
 @click.option(
