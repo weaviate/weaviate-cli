@@ -10,6 +10,7 @@ from weaviate_cli.defaults import (
     CreateExportCollectionDefaults,
     GetExportCollectionDefaults,
 )
+from weaviate_cli.identifiers import BACKUP_OR_EXPORT_ID
 from weaviate_cli.managers.export_manager import ExportManager
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
@@ -145,7 +146,7 @@ def get_export_cli(
 
 
 @export_group.command("cancel", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("export_id")
+@click.argument("export_id", type=BACKUP_OR_EXPORT_ID)
 @click.option(
     "--backend",
     default=CancelExportCollectionDefaults.backend,

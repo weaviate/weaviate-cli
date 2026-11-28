@@ -16,6 +16,7 @@ from weaviate_cli.credentials import (
 )
 from weaviate_cli.defaults import UpdateUserDefaults
 from weaviate_cli.errors import CLIError, ExitCode
+from weaviate_cli.identifiers import DB_USER
 from weaviate_cli.managers.user_manager import UserManager, db_user_to_dict
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
@@ -101,7 +102,7 @@ def user_group() -> None:
 
 
 @user_group.command("create", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("user_name")
+@click.argument("user_name", type=DB_USER)
 @click.option(
     "--store",
     is_flag=True,
@@ -438,7 +439,7 @@ def update_user_cli(
 
 
 @user_group.command("delete", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("user_name")
+@click.argument("user_name", type=DB_USER)
 @click.option(
     "-y",
     "--yes",

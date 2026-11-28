@@ -11,6 +11,7 @@ from weaviate_cli.defaults import (
     GetBackupDefaults,
     RestoreBackupDefaults,
 )
+from weaviate_cli.identifiers import BACKUP_OR_EXPORT_ID
 from weaviate_cli.managers.backup_manager import (
     COMPRESSION_LEVEL_CHOICES,
     BackupManager,
@@ -431,7 +432,7 @@ def restore_backup_cli(
         "  weaviate-cli backup cancel bk-2026 --backend s3 --restore"
     ),
 )
-@click.argument("backup_id")
+@click.argument("backup_id", type=BACKUP_OR_EXPORT_ID)
 @click.option(
     "--backend",
     default=CancelBackupDefaults.backend,

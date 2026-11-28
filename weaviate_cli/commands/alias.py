@@ -7,6 +7,7 @@ from weaviate import WeaviateClient
 
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.errors import CLIError, ExitCode
+from weaviate_cli.identifiers import ALIAS
 from weaviate_cli.managers.alias_manager import AliasManager
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
@@ -205,7 +206,7 @@ def update_alias_cli(
 
 
 @alias_group.command("delete", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("alias_name")
+@click.argument("alias_name", type=ALIAS)
 @click.option(
     "--json/--no-json",
     "json_output",

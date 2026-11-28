@@ -9,6 +9,7 @@ from weaviate.rbac.models import Role
 from weaviate_cli.completion.complete import role_name_complete
 from weaviate_cli.defaults import PERMISSION_HELP_STRING
 from weaviate_cli.errors import CLIError, ExitCode
+from weaviate_cli.identifiers import ROLE
 from weaviate_cli.managers.group_manager import GroupManager
 from weaviate_cli.managers.role_manager import RoleManager
 from weaviate_cli.managers.user_manager import UserManager
@@ -201,7 +202,7 @@ def get_role_cli(ctx: click.Context, role_name: str, json_output: bool | None) -
 
 
 @role_group.command("delete", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("role_name", shell_complete=role_name_complete)
+@click.argument("role_name", type=ROLE, shell_complete=role_name_complete)
 @click.option(
     "-y",
     "--yes",
