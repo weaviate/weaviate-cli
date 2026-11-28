@@ -721,6 +721,8 @@ def test_redact_env_masks_secrets_but_preserves_toggles_and_users():
         "AUTHORIZATION_RBAC_ENABLED": "true",
         "OPENAI_APIKEY": "sk-1234",
         "AWS_SECRET_ACCESS_KEY": "aws-secret",
+        "AZURE_STORAGE_CONNECTION_STRING": "storage-sentinel",
+        "CUSTOM_ENDPOINT": "storage-sentinel",
         "CUSTOM_AUTH_TOKEN": "tok-xyz",
         "DB_PASSWORD": "pw",
         "CLUSTER_HOSTNAME": "node1",
@@ -736,6 +738,7 @@ def test_redact_env_masks_secrets_but_preserves_toggles_and_users():
     assert redacted["AWS_SECRET_ACCESS_KEY"] == "***REDACTED***"
     assert redacted["CUSTOM_AUTH_TOKEN"] == "***REDACTED***"
     assert redacted["DB_PASSWORD"] == "***REDACTED***"
+    assert "storage-sentinel" not in redacted.values()
 
 
 def test_local_status_extracts_config_summary_and_optional_redacted_env():

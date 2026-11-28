@@ -214,30 +214,20 @@ def render_default_compose_yaml(*, vectorizer: VectorizerMode = "transformers") 
     return "\n".join(lines) + "\n"
 
 
-_SECRET_ENV_SUBSTRINGS: tuple[str, ...] = (
-    "KEY",
-    "SECRET",
-    "TOKEN",
-    "PASSWORD",
-    "PASS",
-    "CREDENTIAL",
-    "PRIVATE",
-)
-_NON_SECRET_ENV_SUFFIXES: tuple[str, ...] = (
-    "_ENABLED",
-    "_USERS",
-    "_USER",
-    "_HEADER",
-    "_HEADERS",
-    "_ENDPOINT",
-    "_URL",
-    "_HOST",
-    "_PORT",
-    "_PATH",
-    "_DIR",
-    "_FILE",
-    "_TYPE",
-    "_MODE",
+_DISPLAY_ENV_VALUES = frozenset(
+    {
+        "AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED",
+        "AUTHENTICATION_APIKEY_ENABLED",
+        "AUTHENTICATION_APIKEY_USERS",
+        "AUTHENTICATION_DB_USERS_ENABLED",
+        "AUTHORIZATION_RBAC_ENABLED",
+        "CLUSTER_HOSTNAME",
+        "DEFAULT_VECTORIZER_MODULE",
+        "ENABLE_API_BASED_MODULES",
+        "ENABLE_MODULES",
+        "MCP_SERVER_ENABLED",
+        "MCP_SERVER_WRITE_ACCESS_ENABLED",
+    }
 )
 
 
@@ -256,15 +246,11 @@ def _parse_env_list(raw_env: Any) -> dict[str, str]:
 
 
 def redact_env(env: dict[str, str]) -> dict[str, str]:
-    """Return a sorted copy of container env vars with secret-like values masked."""
-    redacted: dict[str, str] = {}
-    for key in sorted(env.keys()):
-        upper = key.upper()
-        is_secret = any(sub in upper for sub in _SECRET_ENV_SUBSTRINGS) and not any(
-            upper.endswith(suffix) for suffix in _NON_SECRET_ENV_SUFFIXES
-        )
-        redacted[key] = "***REDACTED***" if is_secret else env[key]
-    return redacted
+    """Show values only for known operational settings; mask all other values."""
+    return {
+        key: env[key] if key in _DISPLAY_ENV_VALUES else "***REDACTED***"
+        for key in sorted(env)
+    }
 
 
 def _env_bool(env: dict[str, str], key: str) -> bool:
