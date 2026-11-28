@@ -31,6 +31,22 @@ def test_invalid_permission_rejects_entire_batch(cli_runner, action, invalid):
     assert not config.return_value.get_client.return_value.roles.method_calls
 
 
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+def test_missing_alias_update_is_not_success(cli_runner, mode):
+    with patch("cli.ConfigManager") as config:
+        client = config.return_value.get_client.return_value
+        client.alias.update.return_value = False
+        result = cli_runner.invoke(main, [mode, "alias", "update", "Missing", "Books"])
+    assert result.exit_code == 4
+    if mode == "--json":
+        payload = json.loads(result.stdout)
+        assert payload["data"] is None
+        assert payload["error"]["code"] == "ALIAS_NOT_FOUND"
+    else:
+        assert result.stdout == ""
+    client.close.assert_called_once()
+
+
 def test_main_without_config_file(cli_runner):
     result = cli_runner.invoke(main)
     assert result.exit_code == 0
