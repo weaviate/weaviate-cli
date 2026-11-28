@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import json
+from importlib.metadata import version
 from typing import Any
 
 import click
+from packaging.version import Version
 from weaviate import WeaviateClient
 from weaviate.users.users import OwnUser, UserDB
 
 from weaviate_cli.defaults import (
     GetUserDefaults,
 )
+from weaviate_cli.errors import CLIError, ExitCode
 from weaviate_cli.utils import older_than_version
 
 
@@ -213,13 +216,21 @@ class UserManager:
         user_type: str = "db",
         json_output: bool = False,
     ) -> None:
-        """Revoke a role from a user."""
+        """Revoke only from the selected identity type, never from an untyped subject."""
+        if Version(version("weaviate-client")) < Version("4.25.0"):
+            raise CLIError(
+                "UNSUPPORTED_CLIENT",
+                "Typed role revocation requires weaviate-client 4.25.0 or later.",
+                exit_code=ExitCode.CONNECTIVITY,
+            )
+        if older_than_version(self.client, "1.30.0"):
+            raise CLIError(
+                "UNSUPPORTED_SERVER",
+                "Typed role revocation requires Weaviate 1.30.0 or later.",
+                exit_code=ExitCode.USAGE,
+            )
         try:
-            if older_than_version(self.client, "1.30.0"):
-                self.client.users.revoke_roles(
-                    user_id=user_name, role_names=list(role_name)
-                )
-            elif user_type == "db":
+            if user_type == "db":
                 self.client.users.db.revoke_roles(
                     user_id=user_name, role_names=list(role_name)
                 )

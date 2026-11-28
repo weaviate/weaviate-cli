@@ -13,7 +13,10 @@ def mock_client():
 
 
 @pytest.fixture
-def user_manager(mock_client):
+def user_manager(mock_client, monkeypatch):
+    monkeypatch.setattr(
+        "weaviate_cli.managers.user_manager.version", lambda _: "4.25.0"
+    )
     return UserManager(mock_client)
 
 
@@ -270,19 +273,25 @@ def test_revoke_role_db_success(user_manager):
     )
 
 
-def test_revoke_role_db_success_pre_130(user_manager):
+def test_revoke_role_rejects_affected_sdk(user_manager, monkeypatch):
+    monkeypatch.setattr(
+        "weaviate_cli.managers.user_manager.version", lambda _: "4.24.1"
+    )
+    with pytest.raises(Exception, match="4.25.0"):
+        user_manager.revoke_role(("reader",), "alex")
+    assert not user_manager.client.method_calls
+
+
+def test_revoke_role_rejects_pre_130(user_manager):
     # Arrange
     role_name = ("test_role",)
     user_name = "test_user"
     user_manager.client.get_meta.return_value = {"version": "1.29.0"}
 
     # Act
-    user_manager.revoke_role(role_name, user_name, "db")
-
-    # Assert
-    user_manager.client.users.revoke_roles.assert_called_once_with(
-        user_id=user_name, role_names=list(role_name)
-    )
+    with pytest.raises(Exception, match="1.30.0"):
+        user_manager.revoke_role(role_name, user_name, "db")
+    user_manager.client.users.revoke_roles.assert_not_called()
 
 
 def test_revoke_role_oidc_success(user_manager):
