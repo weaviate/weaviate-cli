@@ -251,9 +251,24 @@ class ConfigManager:
                 message=f"Config file '{path}' must contain a JSON object.",
                 exit_code=ExitCode.USAGE,
             )
+        for field in ("host", "grpc_host"):
+            if isinstance(loaded.get(field), str):
+                self._validate_endpoint(loaded[field])
         return loaded
 
+    @staticmethod
+    def _validate_endpoint(endpoint: str) -> None:
+        # These URL components have no connection semantics here and can carry
+        # secrets. Do not interpolate the input into diagnostics.
+        if any(char in endpoint for char in "@?#"):
+            raise CLIError(
+                code="INVALID_ENDPOINT",
+                message="Connection endpoints cannot contain userinfo, queries, or fragments.",
+                exit_code=ExitCode.USAGE,
+            )
+
     def _apply_url_override(self, raw_url: str) -> None:
+        self._validate_endpoint(raw_url)
         cleaned = raw_url.rstrip("/")
         previous = urlparse(self.rest_base_url)
         previous_port = self.__get_port(previous)
@@ -283,6 +298,7 @@ class ConfigManager:
             self.config.pop("grpc_port", None)
 
     def _apply_grpc_url_override(self, raw_grpc_url: str) -> None:
+        self._validate_endpoint(raw_grpc_url)
         cleaned = raw_grpc_url.rstrip("/")
         if self.__is_url(cleaned):
             parsed = urlparse(cleaned)
