@@ -525,13 +525,16 @@ def test_query_replications_combinable_filters_and_wait(
 
     op_pending = _make_rep(uuid="op-1", state_value="HYDRATING")
     op_ready = _make_rep(uuid="op-1", state_value="READY")
-    mock_client.cluster.replications.query.return_value = [op_ready]
+    mock_client.cluster.replications.query.return_value = [
+        op_ready,
+        _make_rep(target_node="other"),
+    ]
     mock_client.cluster.replications.get.side_effect = [op_pending, op_ready]
 
     ops = cluster_manager.query_replications(
         collection="Articles", target_node="node1", include_history=True
     )
-    assert len(ops) == 1
+    assert ops == [op_ready]
     mock_client.cluster.replications.query.assert_called_once_with(
         include_history=True, collection="Articles", target_node="node1"
     )
