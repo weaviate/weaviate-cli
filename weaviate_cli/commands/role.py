@@ -9,6 +9,7 @@ from weaviate.rbac.models import Role
 from weaviate_cli.completion.complete import role_name_complete
 from weaviate_cli.defaults import PERMISSION_HELP_STRING
 from weaviate_cli.errors import CLIError, ExitCode
+from weaviate_cli.identifiers import ROLE
 from weaviate_cli.managers.group_manager import GroupManager
 from weaviate_cli.managers.role_manager import RoleManager
 from weaviate_cli.managers.user_manager import UserManager
@@ -132,13 +133,11 @@ def list_roles_cli(
         if mine:
             roles = list(role_man.role_of_current_user().values())
         elif user_name:
-            role_names = role_man.get_roles_from_user(
-                user_name=user_name, user_type=user_type
-            ).keys()
-            for r_name in role_names:
-                role = role_man.get_role(role_name=r_name)
-                if role is not None:
-                    roles.append(role)
+            roles = list(
+                role_man.get_roles_from_user(
+                    user_name=user_name, user_type=user_type
+                ).values()
+            )
         else:
             roles = list(role_man.get_all_roles().values())
 
@@ -203,7 +202,7 @@ def get_role_cli(ctx: click.Context, role_name: str, json_output: bool | None) -
 
 
 @role_group.command("delete", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("role_name", shell_complete=role_name_complete)
+@click.argument("role_name", type=ROLE, shell_complete=role_name_complete)
 @click.option(
     "-y",
     "--yes",
@@ -303,6 +302,8 @@ def assign_role_cli(
                 message="Specify exactly one of --user or --group.",
                 exit_code=ExitCode.USAGE,
             )
+        if group_id is not None:
+            GroupManager.validate_grant_subject(group_id)
         client = get_client_from_context(ctx)
         if group_id:
             result = GroupManager(client).assign_roles(group_id, role_names)
@@ -374,7 +375,11 @@ def revoke_role_cli(
     user_type: str,
     json_output: bool | None,
 ) -> None:
-    """Revoke one or more roles from a user or OIDC group."""
+    """Revoke one or more roles from a user or OIDC group.
+
+    Revoking from a user requires weaviate-client 4.25.0+ and Weaviate 1.30.0+
+    so the request identifies the selected DB or OIDC user type.
+    """
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role revoke"
     client: WeaviateClient | None = None

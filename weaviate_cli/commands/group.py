@@ -199,6 +199,7 @@ def assign_group_role_cli(
     command = "group assign-role"
     client: WeaviateClient | None = None
     try:
+        GroupManager.validate_grant_subject(group_id)
         client = get_client_from_context(ctx)
         result = GroupManager(client).assign_roles(group_id, role_names)
         emit_success(

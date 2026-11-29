@@ -14,8 +14,10 @@ from weaviate import WeaviateClient
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.defaults import UpdateCollectionDefaults
 from weaviate_cli.errors import CLIError, ExitCode
+from weaviate_cli.identifiers import COLLECTION, PROPERTY, QUALIFIED_COLLECTION, VECTOR
 from weaviate_cli.managers.collection_manager import CollectionManager
 from weaviate_cli.runtime import (
+    CONFIRMATION_HINT,
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
     emit_error,
@@ -389,7 +391,9 @@ def list_collections_cli(ctx: click.Context, json_output: bool | None) -> None:
 
 
 @collection_group.command("get", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("name", shell_complete=collection_name_complete)
+@click.argument(
+    "name", type=QUALIFIED_COLLECTION, shell_complete=collection_name_complete
+)
 @click.option(
     "--json/--no-json",
     "json_output",
@@ -937,8 +941,8 @@ def add_vector_cli(
         "  weaviate-cli collection delete-vector Articles title_vec --yes"
     ),
 )
-@click.argument("collection", shell_complete=collection_name_complete)
-@click.argument("vector_name")
+@click.argument("collection", type=COLLECTION, shell_complete=collection_name_complete)
+@click.argument("vector_name", type=VECTOR)
 @click.option(
     "-y",
     "--yes",
@@ -974,10 +978,7 @@ def delete_vector_cli(
                     "is destructive and irreversible and requires --yes."
                 ),
                 exit_code=ExitCode.USAGE,
-                hint=(
-                    f"Re-run with 'weaviate-cli collection delete-vector {collection} "
-                    f"{vector_name} --yes' after confirming."
-                ),
+                hint=CONFIRMATION_HINT,
             ),
             command=command,
         )
@@ -1010,8 +1011,8 @@ def delete_vector_cli(
         "  weaviate-cli collection delete-property-index Articles price --index-type range-filters --yes"
     ),
 )
-@click.argument("collection", shell_complete=collection_name_complete)
-@click.argument("property_name")
+@click.argument("collection", type=COLLECTION, shell_complete=collection_name_complete)
+@click.argument("property_name", type=PROPERTY)
 @click.option(
     "--index-type",
     required=True,
@@ -1444,7 +1445,11 @@ def update_collection_cli(
 
 @collection_group.command("delete", context_settings=DEFAULT_CONTEXT_SETTINGS)
 @click.argument(
-    "name", required=False, default=None, shell_complete=collection_name_complete
+    "name",
+    type=COLLECTION,
+    required=False,
+    default=None,
+    shell_complete=collection_name_complete,
 )
 @click.option(
     "--all",
@@ -1501,18 +1506,13 @@ def delete_collection_cli(
         )
     if not yes:
         target_label = "all collections" if delete_all else f"collection '{name}'"
-        rerun_cmd = (
-            "weaviate-cli collection delete --all --yes"
-            if delete_all
-            else f"weaviate-cli collection delete {name} --yes"
-        )
         emit_error(
             runtime,
             CLIError(
                 code="CONFIRMATION_REQUIRED",
                 message=f"Deleting {target_label} is destructive and requires --yes.",
                 exit_code=ExitCode.USAGE,
-                hint=f"Re-run with '{rerun_cmd}' after confirming.",
+                hint=CONFIRMATION_HINT,
             ),
             command=command,
         )

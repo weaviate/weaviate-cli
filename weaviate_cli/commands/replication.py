@@ -300,7 +300,7 @@ def cancel_replication_cli(
 
 
 @replication_group.command("delete", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("op_id", required=False, default=None)
+@click.argument("op_id", type=click.UUID, required=False, default=None)
 @click.option(
     "--all",
     "delete_all",
@@ -379,6 +379,7 @@ def delete_replication_cli(
             )
         else:
             assert op_id is not None
+            op_id = str(op_id)
             manager.delete_replication(op_id=op_id)
             msg = f"Replication scheduled for deletion successfully with UUID: {op_id}"
             emit_success(

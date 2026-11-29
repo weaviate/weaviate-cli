@@ -243,7 +243,6 @@ def render_guide_markdown(
             "weaviate-cli --env-file .env collection create --from-file schema.json --dry-run --check-cluster",
             "weaviate-cli --env-file .env collection create --from-file schema.json",
             "weaviate-cli --env-file .env collection get Articles",
-            "weaviate-cli --env-file .env collection delete Articles --yes",
             "",
             "# Drill into one group or fetch full machine-readable command schema",
             "weaviate-cli guide collection",

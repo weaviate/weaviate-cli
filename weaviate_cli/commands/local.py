@@ -161,7 +161,11 @@ def local_start(
     compose_file: str | None,
     json_output: bool | None,
 ) -> None:
-    """Start the local Weaviate Docker cluster (default stack or custom --compose-file)."""
+    """Start the local Weaviate Docker cluster (default stack or custom --compose-file).
+
+    Both modes mark the resources they create. Startup refuses to adopt an
+    unmarked project, even if it was started by an older CLI.
+    """
     runtime = get_runtime(ctx, json_override=json_output)
     command = "local start"
     try:
@@ -371,7 +375,12 @@ def local_destroy(
     yes: bool,
     json_output: bool | None,
 ) -> None:
-    """Remove the managed local Weaviate containers, network, and persistent data volume."""
+    """Remove CLI-owned local containers, networks, and volumes.
+
+    If any resource in the Compose project lacks the CLI ownership label, nothing
+    is removed. Inspect and clean up unmarked legacy stacks manually; --yes does
+    not adopt them.
+    """
     runtime = get_runtime(ctx, json_override=json_output)
     command = "local destroy"
     try:

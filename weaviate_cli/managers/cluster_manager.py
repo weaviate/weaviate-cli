@@ -144,7 +144,11 @@ class ClusterManager:
         if target_node is not None:
             kwargs["target_node"] = target_node
         try:
-            return self.client.cluster.replications.query(**kwargs)
+            operations = self.client.cluster.replications.query(**kwargs)
+            if collection is not None and target_node is not None:
+                # The server's collection query does not intersect its node filter.
+                return [op for op in operations if op.target_node == target_node]
+            return operations
         except Exception as e:
             raise Exception(f"Error querying replications: {e}") from e
 

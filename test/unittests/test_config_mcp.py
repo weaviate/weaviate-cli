@@ -16,6 +16,29 @@ def cli_runner() -> CliRunner:
     return CliRunner(mix_stderr=False)
 
 
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+@pytest.mark.parametrize("command", [["config", "show"], ["status"]])
+@pytest.mark.parametrize("source", ["flag", "profile", "env-file"])
+def test_connection_errors_never_print_url_secrets(
+    cli_runner, tmp_path, mode, command, source
+):
+    if source == "flag":
+        options = ["--url", "https://name:sentinel@db.test"]
+    elif source == "profile":
+        path = tmp_path / "profile.json"
+        path.write_text(json.dumps({"grpc_host": "https://db.test?token=sentinel"}))
+        options = ["--config-file", str(path)]
+    else:
+        path = tmp_path / "target.env"
+        path.write_text("WEAVIATE_URL=https://db.test#sentinel")
+        options = ["--env-file", str(path)]
+    with patch.dict("os.environ", {"HOME": str(tmp_path)}, clear=True):
+        result = cli_runner.invoke(main, [mode, *options, *command])
+    assert result.exit_code == 2
+    assert "sentinel" not in result.stdout + result.stderr
+    assert "endpoints cannot contain" in result.stdout + result.stderr
+
+
 def test_config_show_default_localhost_no_network_and_redacted(cli_runner, tmp_path):
     with patch.dict("os.environ", {"HOME": str(tmp_path)}, clear=True):
         result = cli_runner.invoke(main, ["config", "show"])
@@ -117,6 +140,31 @@ def test_config_show_config_file_user_auth_lists_users_without_keys(
     assert data["auth"]["available_users"] == ["admin", "reader"]
     assert data["auth"]["api_key"] == "***REDACTED***"
     assert data["header_names"] == ["X-OpenAI-Api-Key"]
+
+
+def test_mcp_override_does_not_export_profile_key(cli_runner, tmp_path):
+    profile = tmp_path / "profile.json"
+    profile.write_text(
+        json.dumps(
+            {
+                "host": "https://a.test",
+                "auth": {"type": "api_key", "api_key": "profile-key"},
+            }
+        )
+    )
+    with patch.dict(
+        "os.environ",
+        {"HOME": str(tmp_path), "WEAVIATE_URL": "https://b.test"},
+        clear=True,
+    ):
+        result = cli_runner.invoke(
+            main, ["--config-file", str(profile), "mcp", "config", "--include-key"]
+        )
+    assert result.exit_code == 0, result.stderr
+    data = json.loads(result.stdout)["data"]
+    assert data["endpoint"] == "https://b.test/v1/mcp"
+    assert data["auth_mode"] == "none"
+    assert "profile-key" not in result.stdout + result.stderr
 
 
 def test_mcp_config_generic_local_no_auth(cli_runner, tmp_path):

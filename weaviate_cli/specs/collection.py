@@ -1185,17 +1185,6 @@ _OBJECT_TTL_TARGET_KEYS: frozenset[str] = frozenset(
         "filter_expired_objects",
     }
 )
-_TTL_DELETE_ON_BUILTINS: frozenset[str] = frozenset(
-    {
-        "_creationTimeUnix",
-        "creationTime",
-        "create",
-        "_lastUpdateTimeUnix",
-        "updateTime",
-        "update",
-    }
-)
-
 _IMMUTABLE_VECTOR_INDEX_HINTS: dict[str, str] = {
     "distance": "Vector distance metric is immutable after creation.",
     "maxConnections": "'maxConnections' is immutable after HNSW index creation.",
@@ -2049,7 +2038,7 @@ def validate_collection_update_spec(
                     path="objectTtlConfig",
                     code="EMPTY_UPDATE",
                     message="'objectTtlConfig' must specify 'enabled: false' or a valid 'deleteOn' target.",
-                    hint='Example: {"enabled": false} or {"enabled": true, "deleteOn": "creationTime", "defaultTtl": 3600}.',
+                    hint='Example: {"enabled": false} or {"enabled": true, "deleteOn": "_creationTimeUnix", "defaultTtl": 3600}.',
                 )
             )
         else:
@@ -2103,7 +2092,7 @@ def validate_collection_update_spec(
                         ValidationIssue(
                             path="objectTtlConfig.deleteOn",
                             code="INVALID_VALUE",
-                            message="'objectTtlConfig.deleteOn' must be a non-empty string ('creationTime', 'updateTime', or a date property name).",
+                            message="'objectTtlConfig.deleteOn' must be '_creationTimeUnix', '_lastUpdateTimeUnix', or a non-empty date property name.",
                         )
                     )
 
@@ -2134,9 +2123,8 @@ def validate_collection_update_spec(
                                 code="MISSING_FIELD",
                                 message="objectTtlConfig requires 'deleteOn' unless 'enabled' is false.",
                                 hint=(
-                                    "Set 'deleteOn' to 'creationTime' ('_creationTimeUnix'), "
-                                    "'updateTime' ('_lastUpdateTimeUnix'), or a date property name, "
-                                    'or pass {"enabled": false} to disable TTL.'
+                                    "Set 'deleteOn' to '_creationTimeUnix', '_lastUpdateTimeUnix', "
+                                    'or a date property name. To disable TTL, pass {"enabled": false}.'
                                 ),
                             )
                         )

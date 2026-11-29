@@ -16,6 +16,7 @@ from weaviate_cli.credentials import (
 )
 from weaviate_cli.defaults import UpdateUserDefaults
 from weaviate_cli.errors import CLIError, ExitCode
+from weaviate_cli.identifiers import DB_USER
 from weaviate_cli.managers.user_manager import UserManager, db_user_to_dict
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
@@ -101,7 +102,7 @@ def user_group() -> None:
 
 
 @user_group.command("create", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("user_name")
+@click.argument("user_name", type=DB_USER)
 @click.option(
     "--store",
     is_flag=True,
@@ -389,6 +390,12 @@ def update_user_cli(
             revoke_key=revoke_key,
         )
 
+        if result is False and (activate or deactivate):
+            raise CLIError(
+                "CONFLICT",
+                f"User '{user_name}' was not changed.",
+                exit_code=ExitCode.NOT_FOUND,
+            )
         if rotate_api_key and isinstance(result, str):
             _deliver_user_key(
                 runtime, command, user_name, result, destination, include_key
@@ -432,7 +439,7 @@ def update_user_cli(
 
 
 @user_group.command("delete", context_settings=DEFAULT_CONTEXT_SETTINGS)
-@click.argument("user_name")
+@click.argument("user_name", type=DB_USER)
 @click.option(
     "-y",
     "--yes",

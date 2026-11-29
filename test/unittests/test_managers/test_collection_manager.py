@@ -21,6 +21,26 @@ def mock_wvc_object_ttl():
         yield mock_reconfigure
 
 
+@pytest.mark.parametrize(
+    "clock",
+    [
+        "create",
+        "creationTime",
+        "update",
+        "updateTime",
+        "_creationTimeUnix",
+        "_lastUpdateTimeUnix",
+    ],
+)
+def test_declarative_ttl_preserves_delete_on(clock, mock_client):
+    mock_client.collections = MagicMock()
+    CollectionManager(mock_client).update_collection_from_spec(
+        "Books", {"objectTtlConfig": {"deleteOn": clock, "defaultTtl": 3600}}
+    )
+    update = mock_client.collections.get.return_value.config.update.call_args.kwargs
+    assert update["object_ttl_config"].model_dump()["deleteOn"] == clock
+
+
 def test_create_collection_from_spec(mock_client):
     mock_collections = MagicMock()
     mock_client.collections = mock_collections
@@ -102,23 +122,22 @@ def test_get_available_modules(mock_client):
 
 
 def test_get_collection_returns_dict_and_raises_not_found(mock_client):
-    mock_collections = MagicMock()
-    mock_client.collections = mock_collections
-    mock_collections.exists.return_value = True
-    mock_col = MagicMock()
-    mock_col.config.get.return_value.to_dict.return_value = {
+    mock_client._connection = MagicMock()
+    response = mock_client._connection.get.return_value
+    native = {
         "class": "Articles",
-        "vectorizer": "none",
+        "vectorIndexConfig": {"distance": "dot"},
+        "invertedIndexConfig": {"tokenizerUserDict": {"dict": "example"}},
     }
-    mock_collections.get.return_value = mock_col
-
+    response.status_code = 200
+    response.json.return_value = native
     manager = CollectionManager(mock_client)
-    assert manager.get_collection("Articles") == {
-        "class": "Articles",
-        "vectorizer": "none",
-    }
+    assert manager.get_collection("ns1:Articles") == native
+    assert (
+        mock_client._connection.get.call_args.kwargs["path"] == "/schema/ns1:Articles"
+    )
 
-    mock_collections.exists.return_value = False
+    response.status_code = 404
     with pytest.raises(CLIError) as exc_info:
         manager.get_collection("Missing")
     assert exc_info.value.code == "COLLECTION_NOT_FOUND"

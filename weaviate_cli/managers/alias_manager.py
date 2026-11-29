@@ -4,6 +4,8 @@ import click
 from weaviate.aliases.alias import AliasReturn
 from weaviate.client import WeaviateClient
 
+from weaviate_cli.errors import CLIError, ExitCode
+
 
 class AliasManager:
     def __init__(self, client: WeaviateClient):
@@ -37,9 +39,15 @@ class AliasManager:
         self, alias_name: str, collection: str, json_output: bool = False
     ) -> None:
         try:
-            self.client.alias.update(
+            updated = self.client.alias.update(
                 alias_name=alias_name, new_target_collection=collection
             )
+            if not updated:
+                raise CLIError(
+                    "ALIAS_NOT_FOUND",
+                    f"Alias '{alias_name}' not found.",
+                    exit_code=ExitCode.NOT_FOUND,
+                )
             if json_output:
                 click.echo(
                     json.dumps(
@@ -54,6 +62,8 @@ class AliasManager:
                 click.echo(
                     f"Alias '{alias_name}' to collection '{collection}' updated successfully."
                 )
+        except CLIError:
+            raise
         except Exception as e:
             raise Exception(f"Error updating alias '{alias_name}': {e}") from e
 

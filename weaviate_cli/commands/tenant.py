@@ -8,8 +8,10 @@ from weaviate import WeaviateClient
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.defaults import CreateTenantsDefaults
 from weaviate_cli.errors import CLIError, ExitCode
+from weaviate_cli.identifiers import TENANT
 from weaviate_cli.managers.tenant_manager import TenantManager
 from weaviate_cli.runtime import (
+    CONFIRMATION_HINT,
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
     emit_captured_json_or_text,
@@ -260,7 +262,7 @@ def get_tenant_cli(
         "  weaviate-cli tenant update tenant-a tenant-b --collection Articles --state active"
     ),
 )
-@click.argument("tenants", nargs=-1, required=True)
+@click.argument("tenants", type=TENANT, nargs=-1, required=True)
 @click.option(
     "--collection",
     required=True,
@@ -300,7 +302,7 @@ def update_tenants_cli(
             invoke=lambda as_json: tenant_manager.update_tenants(
                 collection=collection,
                 state=state,
-                tenants=",".join(tenants),
+                tenants=list(tenants),
                 json_output=as_json,
             ),
         )
@@ -359,7 +361,6 @@ def delete_tenants_cli(
             if len(tenants) == 1
             else f"{len(tenants)} tenants ({', '.join(tenants)})"
         )
-        rerun_cmd = f"weaviate-cli tenant delete {' '.join(tenants)} --collection {collection} --yes"
         emit_error(
             runtime,
             CLIError(
@@ -369,7 +370,7 @@ def delete_tenants_cli(
                     "is destructive and requires --yes."
                 ),
                 exit_code=ExitCode.USAGE,
-                hint=f"Re-run with '{rerun_cmd}' after confirming.",
+                hint=CONFIRMATION_HINT,
             ),
             command=command,
         )

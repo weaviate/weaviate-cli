@@ -348,8 +348,16 @@ def test_update_shards_defaults(runner):
     missing_result = runner.invoke(update_shards_cli, obj=ctx.obj)
     assert missing_result.exit_code == 2
 
+    for selector in ([], ["--shards", "a,b"], ["--shards", "", "--yes"]):
+        refused = runner.invoke(
+            update_shards_cli,
+            ["--collection", "TestCollection", *selector],
+            obj=ctx.obj,
+        )
+        assert refused.exit_code == 2
+    ctx.obj["config"].get_client.assert_not_called()
     result = runner.invoke(
-        update_shards_cli, ["--collection", "TestCollection"], obj=ctx.obj
+        update_shards_cli, ["--collection", "TestCollection", "--yes"], obj=ctx.obj
     )
     assert result.exit_code == 0, result.output
     assert UpdateShardsDefaults.collection is None

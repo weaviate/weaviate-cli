@@ -15,6 +15,93 @@ def cli_runner():
     return CliRunner(mix_stderr=False)
 
 
+@pytest.mark.parametrize(
+    "action", ["create", "add-permission", "revoke-permission", "check-permission"]
+)
+@pytest.mark.parametrize(
+    "invalid", ["read_data:Books,", "read_collections_typo:Books", "_collections"]
+)
+def test_invalid_permission_rejects_entire_batch(cli_runner, action, invalid):
+    with patch("cli.ConfigManager") as config:
+        result = cli_runner.invoke(
+            main, ["role", action, "viewer", "-p", "read_mcp", "-p", invalid]
+        )
+    assert result.exit_code == 2, result.stdout
+    assert json.loads(result.stdout)["data"] is None
+    assert not config.return_value.get_client.return_value.roles.method_calls
+
+
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+def test_missing_alias_update_is_not_success(cli_runner, mode):
+    with patch("cli.ConfigManager") as config:
+        client = config.return_value.get_client.return_value
+        client.alias.update.return_value = False
+        result = cli_runner.invoke(main, [mode, "alias", "update", "Missing", "Books"])
+    assert result.exit_code == 4
+    if mode == "--json":
+        payload = json.loads(result.stdout)
+        assert payload["data"] is None
+        assert payload["error"]["code"] == "ALIAS_NOT_FOUND"
+    else:
+        assert result.stdout == ""
+    client.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "flags", [["--activate"], ["--deactivate"], ["--deactivate", "--revoke-key"]]
+)
+def test_unchanged_user_has_no_success_receipt(cli_runner, flags):
+    with patch("cli.ConfigManager") as config:
+        db = config.return_value.get_client.return_value.users.db
+        db.activate.return_value = db.deactivate.return_value = False
+        result = cli_runner.invoke(main, ["user", "update", "reader", *flags])
+    assert result.exit_code == 4
+    payload = json.loads(result.stdout)
+    assert payload["data"] is None
+    assert payload["error"]["code"] == "CONFLICT"
+
+
+@pytest.mark.parametrize("kind", ["db", "oidc"])
+def test_role_list_uses_assignment_permissions(cli_runner, kind):
+    with (
+        patch("cli.ConfigManager") as config,
+        patch(
+            "weaviate_cli.managers.role_manager.older_than_version", return_value=False
+        ),
+    ):
+        client = config.return_value.get_client.return_value
+        assigned = getattr(client.users, kind).get_assigned_roles
+        role = MagicMock()
+        role.name = "reader"
+        assigned.return_value = {"reader": role}
+        result = cli_runner.invoke(
+            main, ["role", "list", "--user", "alex", "--user-type", kind]
+        )
+    assert result.exit_code == 0, result.stdout
+    assert json.loads(result.stdout)["data"]["roles"][0]["name"] == "reader"
+    assigned.assert_called_once_with(user_id="alex", include_permissions=True)
+    client.roles.get.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+def test_collection_get_emits_native_schema(cli_runner, mode):
+    native = {
+        "class": "Articles",
+        "vectorIndexConfig": {"distance": "dot"},
+        "invertedIndexConfig": {"tokenizerUserDict": {"dict": "sample"}},
+    }
+    with patch("cli.ConfigManager") as config:
+        response = (
+            config.return_value.get_client.return_value._connection.get.return_value
+        )
+        response.status_code = 200
+        response.json.return_value = native
+        result = cli_runner.invoke(main, [mode, "collection", "get", "Articles"])
+    assert result.exit_code == 0
+    rendered = json.loads(result.stdout)
+    assert (rendered["data"] if mode == "--json" else rendered) == native
+
+
 def test_main_without_config_file(cli_runner):
     result = cli_runner.invoke(main)
     assert result.exit_code == 0

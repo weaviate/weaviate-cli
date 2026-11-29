@@ -12,6 +12,7 @@ from weaviate_cli.errors import CLIError, ExitCode
 from weaviate_cli.managers.cluster_manager import ClusterManager
 from weaviate_cli.managers.shard_manager import ShardManager
 from weaviate_cli.runtime import (
+    CONFIRMATION_HINT,
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
     emit_captured_json_or_text,
@@ -96,7 +97,7 @@ def list_shards_cli(
     "--yes",
     is_flag=True,
     default=False,
-    help="Confirm bulk shard status update across all collections (required with --all).",
+    help="Confirm updates to multiple shards, all shards in a collection, or all collections.",
 )
 @click.option(
     "--json/--no-json",
@@ -118,15 +119,7 @@ def update_shards_cli(
     runtime = get_runtime(ctx, json_override=json_output)
     command = "shard update"
 
-    if update_all:
-        require_confirmation(
-            runtime,
-            yes=yes,
-            command=command,
-            message="Updating shard status across all collections requires --yes.",
-            hint=f"Re-run with 'weaviate-cli shard update --all --status {status} --yes' after confirming.",
-        )
-    elif collection is None:
+    if not update_all and collection is None:
         handle_command_error(
             ctx,
             runtime,
@@ -134,9 +127,24 @@ def update_shards_cli(
                 code="MISSING_TARGET",
                 message="Either --collection or --all must be specified.",
                 exit_code=ExitCode.USAGE,
-                hint="Example: 'weaviate-cli shard update --collection Articles --status READY'.",
+                hint="Specify --collection and a shard selector, or --all.",
             ),
             command=command,
+        )
+    if shards is not None and any(not name.strip() for name in shards.split(",")):
+        handle_command_error(
+            ctx,
+            runtime,
+            ValueError("--shards cannot contain an empty name."),
+            command=command,
+        )
+    if update_all or shards is None or "," in shards:
+        require_confirmation(
+            runtime,
+            yes=yes,
+            command=command,
+            message="Updating multiple or all shards requires --yes.",
+            hint=CONFIRMATION_HINT,
         )
 
     client: WeaviateClient | None = None

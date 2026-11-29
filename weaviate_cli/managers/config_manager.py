@@ -113,6 +113,9 @@ class ConfigManager:
       4. --config-file <path>
       5. Default config file (~/.config/weaviate/config.json)
       6. Default localhost (localhost:8080, gRPC 50051)
+
+    Changing the REST origin discards inherited authentication and headers.
+    Supply the new origin's key alongside its URL or at a higher precedence.
     """
 
     default_file_path: str = ".config/weaviate/"
@@ -248,27 +251,54 @@ class ConfigManager:
                 message=f"Config file '{path}' must contain a JSON object.",
                 exit_code=ExitCode.USAGE,
             )
+        for field in ("host", "grpc_host"):
+            if isinstance(loaded.get(field), str):
+                self._validate_endpoint(loaded[field])
         return loaded
 
+    @staticmethod
+    def _validate_endpoint(endpoint: str) -> None:
+        # These URL components have no connection semantics here and can carry
+        # secrets. Do not interpolate the input into diagnostics.
+        if any(char in endpoint for char in "@?#"):
+            raise CLIError(
+                code="INVALID_ENDPOINT",
+                message="Connection endpoints cannot contain userinfo, queries, or fragments.",
+                exit_code=ExitCode.USAGE,
+            )
+
     def _apply_url_override(self, raw_url: str) -> None:
+        self._validate_endpoint(raw_url)
         cleaned = raw_url.rstrip("/")
         previous = urlparse(self.rest_base_url)
+        previous_port = self.__get_port(previous)
+        # Custom SDK connections honor a profile's separate HTTP port even if
+        # its host URL omits the port.
+        if self.__is_url(str(self.config.get("host", ""))) and not (
+            self._is_weaviate_cloud_host(str(self.config["host"]))
+            and not self.config.get("grpc_host")
+        ):
+            previous_port = int(self.config.get("http_port") or previous_port)
         self.config["host"] = cleaned
         if self.__is_url(cleaned):
             self.config["http_port"] = self.__get_port(urlparse(cleaned))
         current = urlparse(self.rest_base_url)
-        if (
-            previous.scheme,
-            previous.hostname,
-            self.__get_port(previous),
-            previous.path,
-        ) != (current.scheme, current.hostname, self.__get_port(current), current.path):
+        origin_changed = (previous.scheme, previous.hostname, previous_port) != (
+            current.scheme,
+            current.hostname,
+            self.__get_port(current),
+        )
+        if origin_changed:
+            self.config.pop("auth", None)
+            self.config.pop("headers", None)
+        if origin_changed or previous.path != current.path:
             # A saved gRPC endpoint belongs to the old REST target. This layer's
             # explicit gRPC override, if supplied, is applied after the REST URL.
             self.config.pop("grpc_host", None)
             self.config.pop("grpc_port", None)
 
     def _apply_grpc_url_override(self, raw_grpc_url: str) -> None:
+        self._validate_endpoint(raw_grpc_url)
         cleaned = raw_grpc_url.rstrip("/")
         if self.__is_url(cleaned):
             parsed = urlparse(cleaned)
@@ -298,7 +328,7 @@ class ConfigManager:
         host = str(self.config.get("host", self.default_host)).rstrip("/")
         if self.__is_url(host):
             return host
-        if host.endswith("weaviate.cloud"):
+        if self._is_weaviate_cloud_host(host):
             return f"https://{host}"
         http_port = int(self.config.get("http_port", self.default_port))
         scheme = "https" if http_port == 443 else "http"
@@ -340,7 +370,14 @@ class ConfigManager:
             return {"host": grpc_host, "port": port, "secure": port == 443}
 
         if cloud:
-            return {"host": f"grpc-{rest.hostname}", "port": 443, "secure": True}
+            hostname = rest.hostname or ""
+            ident, _, domain = hostname.partition(".")
+            grpc_hostname = (
+                f"{ident}.grpc.{domain}"
+                if hostname.endswith(".weaviate.network")
+                else f"grpc-{hostname}"
+            )
+            return {"host": grpc_hostname, "port": 443, "secure": True}
         if self.__is_url(raw_host) and rest.scheme == "https":
             return {"host": rest.hostname, "port": 443, "secure": True}
         port = int(configured_port or self.default_grpc_port)
@@ -435,9 +472,8 @@ class ConfigManager:
     def _is_weaviate_cloud_host(self, host: str) -> bool:
         cleaned = host.rstrip("/")
         if self.__is_url(cleaned):
-            hostname = urlparse(cleaned).hostname or ""
-            return hostname.endswith("weaviate.cloud")
-        return cleaned.endswith("weaviate.cloud")
+            cleaned = urlparse(cleaned).hostname or ""
+        return cleaned.lower().endswith((".weaviate.cloud", ".weaviate.network"))
 
     def get_client(self) -> weaviate.WeaviateClient:
         """Get synchronous Weaviate client from config."""

@@ -285,6 +285,9 @@ def test_guide_cli_outputs_raw_markdown_by_default_even_when_piped(
     assert result.exit_code == 0
     assert result.stderr == ""
     assert result.stdout.startswith("# weaviate-cli guide")
+    workflows = result.stdout.split("## Common workflows", 1)[1]
+    assert "collection create" in workflows
+    assert "collection delete" not in workflows
     assert "## Connection precedence" in result.stdout
     assert "--env-file" in result.stdout
     assert "`status`" in result.stdout

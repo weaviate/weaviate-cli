@@ -504,7 +504,7 @@ class TenantManager:
         tenant_suffix: str = UpdateTenantsDefaults.tenant_suffix,
         number_tenants: int = UpdateTenantsDefaults.number_tenants,
         state: str = UpdateTenantsDefaults.state,
-        tenants: str | None = UpdateTenantsDefaults.tenants,
+        tenants: list[str] | None = None,
         json_output: bool = False,
     ) -> None:
         """Updates the activity status of tenants in a collection."""
@@ -554,9 +554,7 @@ class TenantManager:
             )
         if tenants:
             # Update only the specified tenants passed via arguments.
-            existing_tenants = col.tenants.get_by_names(
-                [t.strip() for t in tenants.split(",") if t.strip()]
-            )
+            existing_tenants = col.tenants.get_by_names(tenants)
         else:
             existing_tenants = dict(list(tenants_with_suffix.items())[:number_tenants])
 
@@ -590,9 +588,8 @@ class TenantManager:
                 f"Expected {number_tenants} tenants, but found {len(tenants_list)}"
             )
         else:
-            clean = [t.strip() for t in tenants.split(",") if t.strip()]
-            assert len(tenants_list) == len(clean), (
-                f"Expected {len(clean)} tenants, but found {len(tenants_list)}"
+            assert len(tenants_list) == len(tenants), (
+                f"Expected {len(tenants)} tenants, but found {len(tenants_list)}"
             )
         last_status = target_status
         for tenant in tenants_list.values():

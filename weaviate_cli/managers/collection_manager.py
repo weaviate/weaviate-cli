@@ -14,6 +14,8 @@ from weaviate.collections import Collection
 from weaviate.collections.classes.config import _CollectionConfigSimple
 from weaviate.collections.classes.config_vector_index import VectorFilterStrategy
 from weaviate.collections.classes.tenants import TenantActivityStatus
+from weaviate.connect import executor
+from weaviate.connect.v4 import _ExpectedStatusCodes
 from weaviate.exceptions import (
     InsufficientPermissionsError,
     MissingScopeError,
@@ -511,15 +513,26 @@ class CollectionManager:
 
     def get_collection(self, collection: str) -> dict[str, Any]:
         """Return the native /v1/schema dict for a single collection."""
-        if not self.client.collections.exists(collection):
+        # The typed SDK schema discards unknown fields and renames some index
+        # settings. Use the authenticated SDK transport without that conversion.
+        namespace, separator, name = collection.rpartition(":")
+        canonical = namespace + separator + name[:1].upper() + name[1:]
+        response = executor.result(
+            self.client._connection.get(
+                path=f"/schema/{canonical}",
+                status_codes=_ExpectedStatusCodes(
+                    ok_in=[200, 404], error="get collection schema"
+                ),
+            )
+        )
+        if response.status_code == 404:
             raise CLIError(
                 code="COLLECTION_NOT_FOUND",
                 message=f"Collection '{collection}' does not exist.",
                 exit_code=ExitCode.NOT_FOUND,
                 hint="Run 'weaviate-cli collection list' to see existing collections.",
             )
-        col_obj: Collection = self.client.collections.get(collection)
-        return col_obj.config.get().to_dict()
+        return response.json()
 
     def create_collection(
         self,
@@ -728,7 +741,7 @@ class CollectionManager:
             "async": True,
             "note": (
                 f"Vector index drop for '{vector_name}' was accepted asynchronously. "
-                f"Run 'weaviate-cli collection get {collection}' to confirm removal from vectorConfig."
+                f"Use the same connection options with 'collection get {collection}' to confirm removal from vectorConfig."
             ),
         }
 
@@ -867,14 +880,14 @@ class CollectionManager:
                 filter_expired = _camel_or_snake(
                     ttl, "filterExpiredObjects", "filter_expired_objects"
                 )
-                if delete_on in ("_creationTimeUnix", "creationTime", "create"):
+                if delete_on == "_creationTimeUnix":
                     update_kwargs["object_ttl_config"] = (
                         wvc.Reconfigure.ObjectTTL.delete_by_creation_time(
                             time_to_live=default_ttl,
                             filter_expired_objects=filter_expired,
                         )
                     )
-                elif delete_on in ("_lastUpdateTimeUnix", "updateTime", "update"):
+                elif delete_on == "_lastUpdateTimeUnix":
                     update_kwargs["object_ttl_config"] = (
                         wvc.Reconfigure.ObjectTTL.delete_by_update_time(
                             time_to_live=default_ttl,
@@ -892,7 +905,7 @@ class CollectionManager:
                 else:
                     raise CLIError(
                         code="INVALID_TTL_CONFIG",
-                        message="objectTtlConfig requires 'enabled: false' or a valid 'deleteOn' target ('creationTime', 'updateTime', or a date property name).",
+                        message="objectTtlConfig requires 'enabled: false' or a valid 'deleteOn' target ('_creationTimeUnix', '_lastUpdateTimeUnix', or a date property name).",
                         exit_code=ExitCode.USAGE,
                     )
 

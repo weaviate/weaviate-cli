@@ -54,6 +54,14 @@ class GroupManager:
             "roles": roles_list,
         }
 
+    @staticmethod
+    def validate_grant_subject(group_id: str) -> None:
+        """Reject the server's internal subject prefix in an external OIDC group ID."""
+        if not group_id or group_id.startswith("group:"):
+            raise ValueError(
+                "Supply a nonempty external group ID without the reserved 'group:' prefix."
+            )
+
     def assign_roles(
         self, group_id: str, role_names: tuple[str, ...] | list[str]
     ) -> dict[str, Any]:

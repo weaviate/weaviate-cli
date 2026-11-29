@@ -178,6 +178,9 @@ def emit_captured_json_or_text(
     emit_success(runtime, data, command=command)
 
 
+CONFIRMATION_HINT = "Repeat the same invocation with --yes before any -- argument separator. Keep all connection and scope options."
+
+
 def require_confirmation(
     runtime: RuntimeContext,
     *,

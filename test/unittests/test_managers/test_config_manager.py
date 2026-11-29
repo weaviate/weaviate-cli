@@ -288,6 +288,24 @@ def test_env_vars_override_config_file_and_connect_wcd():
                 assert kwargs["auth_credentials"].api_key == "env-secret"
 
 
+@pytest.mark.parametrize("prefix", ["", "https://"])
+def test_network_domain_uses_cloud_tls(prefix, tmp_path):
+    config = ConfigManager(
+        url=prefix + "instance.weaviate.network", env={"HOME": str(tmp_path)}
+    )
+    with patch("weaviate.connect_to_weaviate_cloud") as connect:
+        config.get_client()
+    assert (
+        connect.call_args.kwargs["cluster_url"] == prefix + "instance.weaviate.network"
+    )
+    assert config.rest_base_url == "https://instance.weaviate.network"
+    assert config.describe_connection()["grpc"] == {
+        "host": "instance.grpc.weaviate.network",
+        "port": 443,
+        "secure": True,
+    }
+
+
 def test_cli_flags_override_env_vars():
     env = {
         "WEAVIATE_URL": "https://env.c0.us-west3.gcp.weaviate.cloud",
@@ -392,6 +410,41 @@ def test_rest_override_inherits_grpc_only_for_same_target(
         config.get_client()
     assert connect.call_args.kwargs["grpc_host"] == expected_host
     assert connect.call_args.kwargs["grpc_port"] == expected_port
+
+
+@pytest.mark.parametrize(
+    ("url", "key", "expected_key", "keep_headers"),
+    [
+        ("https://A.test:8443/", None, "profile-key", True),
+        ("https://a.test", None, None, False),
+        ("https://b.test:8443", None, None, False),
+        ("http://a.test:8443", None, None, False),
+        ("https://b.test", "new-key", "new-key", False),
+    ],
+)
+def test_sdk_credentials_bound_to_profile_origin(
+    tmp_path, url, key, expected_key, keep_headers
+):
+    profile = tmp_path / "profile.json"
+    headers = {"X-Provider-Key": "profile-header"}
+    profile.write_text(
+        json.dumps(
+            {
+                "host": "https://a.test",
+                "http_port": 8443,
+                "headers": headers,
+                "auth": {"type": "user", "operator": "profile-key"},
+            }
+        )
+    )
+    config = ConfigManager(
+        config_file=str(profile), user="operator", url=url, api_key=key, env={}
+    )
+    with patch("weaviate.connect_to_custom") as connect:
+        config.get_client()
+    kwargs = connect.call_args.kwargs
+    assert getattr(kwargs["auth_credentials"], "api_key", None) == expected_key
+    assert kwargs["headers"] == (headers if keep_headers else None)
 
 
 def test_grpc_url_accepts_schemeless_host_port():
