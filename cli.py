@@ -165,7 +165,10 @@ def main(
     user: str | None,
     json_output: bool | None,
 ) -> None:
-    runtime = RuntimeContext(json_output=resolve_json_output(json_output))
+    runtime = RuntimeContext(
+        json_output=resolve_json_output(json_output),
+        explicit_json=json_output,
+    )
     try:
         config = ConfigManager(
             config_file=config_file,
