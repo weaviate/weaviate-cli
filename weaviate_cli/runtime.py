@@ -24,6 +24,7 @@ class RuntimeContext:
 
     json_output: bool
     warnings: list[str] = field(default_factory=list)
+    explicit_json: bool | None = None
 
 
 def resolve_json_output(explicit: bool | None) -> bool:
@@ -43,9 +44,13 @@ def get_runtime(
             return RuntimeContext(
                 json_output=json_override,
                 warnings=runtime.warnings,
+                explicit_json=json_override,
             )
         return runtime
-    return RuntimeContext(json_output=resolve_json_output(json_override))
+    return RuntimeContext(
+        json_output=resolve_json_output(json_override),
+        explicit_json=json_override,
+    )
 
 
 def emit_warning(runtime: RuntimeContext, message: str) -> None:
