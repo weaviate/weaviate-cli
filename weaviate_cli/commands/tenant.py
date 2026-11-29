@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import click
-from weaviate import WeaviateClient
 
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.defaults import CreateTenantsDefaults
 from weaviate_cli.errors import CLIError, ExitCode
 from weaviate_cli.identifiers import TENANT
-from weaviate_cli.managers.tenant_manager import TenantManager
 from weaviate_cli.runtime import (
     CONFIRMATION_HINT,
     DEFAULT_CONTEXT_SETTINGS,
@@ -20,6 +20,9 @@ from weaviate_cli.runtime import (
     handle_command_error,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 
 @click.group("tenant", cls=AXGroup)
@@ -72,6 +75,8 @@ def create_tenants_cli(
     json_output: bool | None,
 ) -> None:
     """Create one or more named tenants in a collection."""
+    from weaviate_cli.managers.tenant_manager import TenantManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "tenant create"
     client: WeaviateClient | None = None
@@ -160,6 +165,8 @@ def list_tenants_cli(
     json_output: bool | None,
 ) -> None:
     """List tenants in a collection (with optional state/prefix/limit filtering)."""
+    from weaviate_cli.managers.tenant_manager import TenantManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "tenant list"
     if limit is not None and limit < 1:
@@ -229,6 +236,8 @@ def get_tenant_cli(
     json_output: bool | None,
 ) -> None:
     """Get details for one or more specific tenants in a collection."""
+    from weaviate_cli.managers.tenant_manager import TenantManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "tenant get"
     client: WeaviateClient | None = None
@@ -290,6 +299,8 @@ def update_tenants_cli(
     json_output: bool | None,
 ) -> None:
     """Update the activity state of one or more named tenants."""
+    from weaviate_cli.managers.tenant_manager import TenantManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "tenant update"
     client: WeaviateClient | None = None
@@ -352,6 +363,8 @@ def delete_tenants_cli(
     json_output: bool | None,
 ) -> None:
     """Delete one or more named tenants from a collection (requires --yes)."""
+    from weaviate_cli.managers.tenant_manager import TenantManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "tenant delete"
 

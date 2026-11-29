@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import click
-from weaviate import WeaviateClient
-from weaviate.rbac.models import Role
 
 from weaviate_cli.completion.complete import role_name_complete
 from weaviate_cli.defaults import PERMISSION_HELP_STRING
 from weaviate_cli.errors import CLIError, ExitCode
 from weaviate_cli.identifiers import ROLE
-from weaviate_cli.managers.group_manager import GroupManager
-from weaviate_cli.managers.role_manager import RoleManager
-from weaviate_cli.managers.user_manager import UserManager
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
@@ -23,6 +20,10 @@ from weaviate_cli.runtime import (
     require_confirmation,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
+    from weaviate.rbac.models import Role
 
 
 @click.group("role", cls=AXGroup)
@@ -63,6 +64,8 @@ def create_role_cli(
     json_output: bool | None,
 ) -> None:
     """Create an RBAC role with permissions."""
+    from weaviate_cli.managers.role_manager import RoleManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role create"
     client: WeaviateClient | None = None
@@ -116,6 +119,8 @@ def list_roles_cli(
     json_output: bool | None,
 ) -> None:
     """List all roles, roles for a specific user, or current user's roles."""
+    from weaviate_cli.managers.role_manager import RoleManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role list"
     client: WeaviateClient | None = None
@@ -174,6 +179,8 @@ def list_roles_cli(
 @click.pass_context
 def get_role_cli(ctx: click.Context, role_name: str, json_output: bool | None) -> None:
     """Get details for a specific role."""
+    from weaviate_cli.managers.role_manager import RoleManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role get"
     client: WeaviateClient | None = None
@@ -221,6 +228,8 @@ def delete_role_cli(
     ctx: click.Context, role_name: str, yes: bool, json_output: bool | None
 ) -> None:
     """Delete an RBAC role (requires --yes)."""
+    from weaviate_cli.managers.role_manager import RoleManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role delete"
     require_confirmation(
@@ -292,6 +301,9 @@ def assign_role_cli(
     json_output: bool | None,
 ) -> None:
     """Assign one or more roles to a user or OIDC group."""
+    from weaviate_cli.managers.group_manager import GroupManager
+    from weaviate_cli.managers.user_manager import UserManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role assign"
     client: WeaviateClient | None = None
@@ -380,6 +392,9 @@ def revoke_role_cli(
     Revoking from a user requires weaviate-client 4.25.0+ and Weaviate 1.30.0+
     so the request identifies the selected DB or OIDC user type.
     """
+    from weaviate_cli.managers.group_manager import GroupManager
+    from weaviate_cli.managers.user_manager import UserManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role revoke"
     client: WeaviateClient | None = None
@@ -448,6 +463,8 @@ def add_permission_cli(
     json_output: bool | None,
 ) -> None:
     """Add one or more permissions to a role."""
+    from weaviate_cli.managers.role_manager import RoleManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role add-permission"
     client: WeaviateClient | None = None
@@ -491,6 +508,8 @@ def revoke_permission_cli(
     json_output: bool | None,
 ) -> None:
     """Revoke one or more permissions from a role."""
+    from weaviate_cli.managers.role_manager import RoleManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role revoke-permission"
     client: WeaviateClient | None = None
@@ -543,6 +562,8 @@ def check_permission_cli(
     json_output: bool | None,
 ) -> None:
     """Check whether a role includes one or more permissions."""
+    from weaviate_cli.managers.role_manager import RoleManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "role check-permission"
     client: WeaviateClient | None = None

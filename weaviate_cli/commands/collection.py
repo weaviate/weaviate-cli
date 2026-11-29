@@ -5,11 +5,10 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
 from prettytable import PrettyTable
-from weaviate import WeaviateClient
 
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.defaults import UpdateCollectionDefaults
@@ -21,7 +20,6 @@ from weaviate_cli.identifiers import (
     TENANT,
     VECTOR,
 )
-from weaviate_cli.managers.collection_manager import CollectionManager
 from weaviate_cli.runtime import (
     CONFIRMATION_HINT,
     DEFAULT_CONTEXT_SETTINGS,
@@ -32,24 +30,17 @@ from weaviate_cli.runtime import (
     get_runtime,
     handle_command_error,
 )
-from weaviate_cli.specs.collection import (
-    VALID_DISTANCE_METRICS,
-    VALID_FILTER_STRATEGIES,
-    VALID_TOKENIZATIONS,
-    VALID_VECTOR_INDEX_TYPES,
-    get_collection_template,
-    parse_collection_json,
-    parse_json_object,
-    validate_collection_spec,
-    validate_collection_update_spec,
-    validate_property_spec,
-    validate_vector_add_spec,
-)
 from weaviate_cli.utils import (
     ASYNC_REPLICATION_CONFIG_HELP,
     get_client_from_context,
     parse_async_replication_config,
 )
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
+
+
+FILTER_STRATEGIES = ("acorn", "pathseer", "sweeping")
 
 
 def _read_schema_input(
@@ -187,6 +178,13 @@ def create_collection_cli(
     json_output: bool | None,
 ) -> None:
     """Create a collection from a Weaviate /v1/schema JSON definition."""
+    from weaviate_cli.managers.collection_manager import CollectionManager
+    from weaviate_cli.specs.collection import (
+        get_collection_template,
+        parse_collection_json,
+        validate_collection_spec,
+    )
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection create"
 
@@ -372,6 +370,8 @@ def create_collection_cli(
 @click.pass_context
 def list_collections_cli(ctx: click.Context, json_output: bool | None) -> None:
     """List collections and their schema settings, without tenant or object counts."""
+    from weaviate_cli.managers.collection_manager import CollectionManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection list"
     client: WeaviateClient | None = None
@@ -417,6 +417,8 @@ def count_collection_cli(
 
     Node statistics sum shard counts across nodes and can include replicas. They are not a count of distinct objects.
     """
+    from weaviate_cli.managers.collection_manager import CollectionManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection count"
     client: WeaviateClient | None = None
@@ -449,6 +451,8 @@ def count_collection_cli(
 @click.pass_context
 def get_collection_cli(ctx: click.Context, name: str, json_output: bool | None) -> None:
     """Get the /v1/schema configuration for a specific collection."""
+    from weaviate_cli.managers.collection_manager import CollectionManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection get"
     client: WeaviateClient | None = None
@@ -523,7 +527,19 @@ def get_collection_cli(ctx: click.Context, name: str, json_output: bool | None) 
 )
 @click.option(
     "--tokenization",
-    type=click.Choice(sorted(VALID_TOKENIZATIONS)),
+    type=click.Choice(
+        [
+            "field",
+            "gse",
+            "gse_ch",
+            "kagome_ja",
+            "kagome_kr",
+            "lowercase",
+            "trigram",
+            "whitespace",
+            "word",
+        ]
+    ),
     default=None,
     help="Tokenization strategy for text properties.",
 )
@@ -583,6 +599,9 @@ def add_property_cli(
     json_output: bool | None,
 ) -> None:
     """Add a property or cross-reference to an existing collection."""
+    from weaviate_cli.managers.collection_manager import CollectionManager
+    from weaviate_cli.specs.collection import parse_json_object, validate_property_spec
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection add-property"
 
@@ -766,13 +785,13 @@ def add_property_cli(
 )
 @click.option(
     "--vector-index",
-    type=click.Choice(sorted(VALID_VECTOR_INDEX_TYPES)),
+    type=click.Choice(["dynamic", "flat", "hfresh", "hnsw", "none"]),
     default=None,
     help="Vector index type (hnsw, flat, hfresh, dynamic).",
 )
 @click.option(
     "--distance",
-    type=click.Choice(sorted(VALID_DISTANCE_METRICS)),
+    type=click.Choice(["cosine", "dot", "hamming", "l2-squared", "manhattan"]),
     default=None,
     help="Vector distance metric (e.g. cosine, dot, l2-squared).",
 )
@@ -790,7 +809,7 @@ def add_property_cli(
 )
 @click.option(
     "--filter-strategy",
-    type=click.Choice(sorted(VALID_FILTER_STRATEGIES)),
+    type=click.Choice(FILTER_STRATEGIES),
     default=None,
     help="HNSW filter strategy (sweeping, acorn, pathseer).",
 )
@@ -824,6 +843,12 @@ def add_vector_cli(
     json_output: bool | None,
 ) -> None:
     """Add one or more named vectors to an existing collection."""
+    from weaviate_cli.managers.collection_manager import CollectionManager
+    from weaviate_cli.specs.collection import (
+        parse_json_object,
+        validate_vector_add_spec,
+    )
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection add-vector"
 
@@ -1011,6 +1036,8 @@ def delete_vector_cli(
     json_output: bool | None,
 ) -> None:
     """Delete a named vector index and its vector data from a collection (requires --yes)."""
+    from weaviate_cli.managers.collection_manager import CollectionManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection delete-vector"
 
@@ -1090,6 +1117,8 @@ def delete_property_index_cli(
     json_output: bool | None,
 ) -> None:
     """Drop an inverted index from an existing property (requires --yes)."""
+    from weaviate_cli.managers.collection_manager import CollectionManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection delete-property-index"
 
@@ -1219,7 +1248,7 @@ def delete_property_index_cli(
 @click.option(
     "--filter-strategy",
     default=None,
-    type=click.Choice(sorted(VALID_FILTER_STRATEGIES)),
+    type=click.Choice(FILTER_STRATEGIES),
     help="HNSW filter strategy (sweeping, acorn, pathseer).",
 )
 @click.option(
@@ -1316,6 +1345,12 @@ def update_collection_cli(
     json_output: bool | None,
 ) -> None:
     """Update operational configuration for a collection (via flags or declarative JSON patch)."""
+    from weaviate_cli.managers.collection_manager import CollectionManager
+    from weaviate_cli.specs.collection import (
+        parse_json_object,
+        validate_collection_update_spec,
+    )
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection update"
 
@@ -1526,6 +1561,8 @@ def delete_collection_cli(
     json_output: bool | None,
 ) -> None:
     """Delete a collection or all collections (requires --yes)."""
+    from weaviate_cli.managers.collection_manager import CollectionManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection delete"
 

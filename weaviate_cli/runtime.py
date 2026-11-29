@@ -13,6 +13,7 @@ from typing import Any, NoReturn
 import click
 
 from weaviate_cli.errors import CLIError, ExitCode, classify_exception
+from weaviate_cli.sdk_warnings import prepare_sdk
 
 HELP_OPTION_NAMES = ["-h", "--help"]
 DEFAULT_CONTEXT_SETTINGS: dict[str, Any] = {"help_option_names": HELP_OPTION_NAMES}
@@ -232,8 +233,25 @@ def _command_label_from_ctx(ctx: click.Context | None) -> str:
     return parts[0] if parts else "weaviate-cli"
 
 
+class ConfiguredCommand(click.Command):
+    """Initialize the target only when Click invokes an operational leaf (not help)."""
+
+    def invoke(self, ctx: click.Context) -> Any:
+        if isinstance(ctx.obj, dict) and "load_config" in ctx.obj:
+            try:
+                prepare_sdk()
+                ctx.obj["config"] = ctx.obj["load_config"]()
+            except Exception as exc:
+                emit_error(
+                    get_runtime(ctx), classify_exception(exc), command="weaviate-cli"
+                )
+        return super().invoke(ctx)
+
+
 class AXGroup(click.Group):
     """Click Group that enables -h/--help and emits structured JSON on usage errors."""
+
+    command_class = ConfiguredCommand
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         context_settings = dict(DEFAULT_CONTEXT_SETTINGS)

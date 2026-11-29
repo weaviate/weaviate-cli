@@ -2,20 +2,18 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import click
-from weaviate import WeaviateClient
 
 from weaviate_cli.defaults import (
+    COMPRESSION_LEVEL_CHOICES,
     CancelBackupDefaults,
     CreateBackupDefaults,
     GetBackupDefaults,
     RestoreBackupDefaults,
 )
 from weaviate_cli.identifiers import BACKUP_OR_EXPORT_ID
-from weaviate_cli.managers.backup_manager import (
-    COMPRESSION_LEVEL_CHOICES,
-    BackupManager,
-)
 from weaviate_cli.runtime import (
     CONFIRMATION_HINT,
     DEFAULT_CONTEXT_SETTINGS,
@@ -26,6 +24,9 @@ from weaviate_cli.runtime import (
     require_confirmation,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 BACKUP_BACKENDS = ["s3", "gcs", "azure", "filesystem"]
 
@@ -71,6 +72,8 @@ def list_backups_cli(
     json_output: bool | None,
 ) -> None:
     """List existing backups for a storage backend."""
+    from weaviate_cli.managers.backup_manager import BackupManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "backup list"
     client: WeaviateClient | None = None
@@ -205,6 +208,8 @@ def create_backup_cli(
     json_output: bool | None,
 ) -> None:
     """Create a backup in Weaviate."""
+    from weaviate_cli.managers.backup_manager import BackupManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "backup create"
     client: WeaviateClient | None = None
@@ -278,6 +283,8 @@ def get_backup_cli(
     json_output: bool | None,
 ) -> None:
     """Get backup status (or restore job status with --restore)."""
+    from weaviate_cli.managers.backup_manager import BackupManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "backup get"
     client: WeaviateClient | None = None
@@ -403,6 +410,8 @@ def restore_backup_cli(
     json_output: bool | None,
 ) -> None:
     """Restore a backup in Weaviate (requires --yes)."""
+    from weaviate_cli.managers.backup_manager import BackupManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "backup restore"
     require_confirmation(
@@ -492,6 +501,8 @@ def cancel_backup_cli(
     json_output: bool | None,
 ) -> None:
     """Cancel an in-progress backup (or restore with --restore) in Weaviate."""
+    from weaviate_cli.managers.backup_manager import BackupManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "backup cancel"
     client: WeaviateClient | None = None

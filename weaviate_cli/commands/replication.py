@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
-from weaviate import WeaviateClient
 
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.errors import CLIError, ExitCode
-from weaviate_cli.managers.cluster_manager import ClusterManager
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
@@ -19,6 +17,9 @@ from weaviate_cli.runtime import (
     require_confirmation,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 
 def _replication_to_dict(op: Any, *, include_history: bool = True) -> dict[str, Any]:
@@ -109,6 +110,8 @@ def create_replication_cli(
     json_output: bool | None,
 ) -> None:
     """Create and start a shard replication operation."""
+    from weaviate_cli.managers.cluster_manager import ClusterManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "replication create"
     client: WeaviateClient | None = None
@@ -186,6 +189,8 @@ def list_replications_cli(
     json_output: bool | None,
 ) -> None:
     """List replication operations, optionally filtered by collection, shard, or node."""
+    from weaviate_cli.managers.cluster_manager import ClusterManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "replication list"
     client: WeaviateClient | None = None
@@ -238,6 +243,8 @@ def get_replication_cli(
     ctx: click.Context, op_id: str, history: bool, json_output: bool | None
 ) -> None:
     """Get a replication operation by OP_ID."""
+    from weaviate_cli.managers.cluster_manager import ClusterManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "replication get"
     client: WeaviateClient | None = None
@@ -278,6 +285,8 @@ def cancel_replication_cli(
     ctx: click.Context, op_id: str, json_output: bool | None
 ) -> None:
     """Cancel a replication operation by OP_ID."""
+    from weaviate_cli.managers.cluster_manager import ClusterManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "replication cancel"
     client: WeaviateClient | None = None
@@ -329,6 +338,8 @@ def delete_replication_cli(
     json_output: bool | None,
 ) -> None:
     """Delete a replication operation by OP_ID, or all with --all --yes."""
+    from weaviate_cli.managers.cluster_manager import ClusterManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "replication delete"
 

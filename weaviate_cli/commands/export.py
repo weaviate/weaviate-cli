@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import click
-from weaviate import WeaviateClient
 
 from weaviate_cli.defaults import (
     CancelExportCollectionDefaults,
@@ -11,7 +12,6 @@ from weaviate_cli.defaults import (
     GetExportCollectionDefaults,
 )
 from weaviate_cli.identifiers import BACKUP_OR_EXPORT_ID
-from weaviate_cli.managers.export_manager import ExportManager
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
@@ -20,6 +20,9 @@ from weaviate_cli.runtime import (
     handle_command_error,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 
 @click.group("export", cls=AXGroup)
@@ -75,6 +78,8 @@ def create_export_cli(
     json_output: bool | None,
 ) -> None:
     """Create a collection export in Weaviate."""
+    from weaviate_cli.managers.export_manager import ExportManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "export create"
     client: WeaviateClient | None = None
@@ -123,6 +128,8 @@ def get_export_cli(
     json_output: bool | None,
 ) -> None:
     """Get the status of a collection export."""
+    from weaviate_cli.managers.export_manager import ExportManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "export get"
     client: WeaviateClient | None = None
@@ -167,6 +174,8 @@ def cancel_export_cli(
     json_output: bool | None,
 ) -> None:
     """Cancel an in-progress collection export."""
+    from weaviate_cli.managers.export_manager import ExportManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "export cancel"
     client: WeaviateClient | None = None

@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
-from weaviate import WeaviateClient
 
 from weaviate_cli.managers.status_manager import StatusManager
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
+    ConfiguredCommand,
     emit_success,
     emit_warning,
     get_runtime,
     handle_command_error,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 
 def _render_status_text(status: dict[str, Any]) -> None:
@@ -74,6 +77,7 @@ def _render_status_text(status: dict[str, Any]) -> None:
 
 @click.command(
     "status",
+    cls=ConfiguredCommand,
     context_settings=DEFAULT_CONTEXT_SETTINGS,
     epilog=(
         "\b\n"

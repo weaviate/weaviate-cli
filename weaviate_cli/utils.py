@@ -2,15 +2,20 @@
 Utility functions.
 """
 
+from __future__ import annotations
+
 import json
 import random
 import string
 from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING
 
 import click
 import semver
-import weaviate
-from weaviate.rbac.models import Permissions, PermissionsCreateType, RoleScope
+
+if TYPE_CHECKING:
+    import weaviate
+    from weaviate.rbac.models import PermissionsCreateType
 
 
 def get_client_from_context(ctx: click.Context) -> weaviate.WeaviateClient:
@@ -403,6 +408,8 @@ def _create_permission(
     verbosity: str = "minimal",
 ) -> PermissionsCreateType:
     """Helper function to create individual RBAC permission objects."""
+    from weaviate.rbac.models import Permissions, RoleScope
+
     action_set = {action} if isinstance(action, str) else set(action)
 
     # Handle standalone permissions

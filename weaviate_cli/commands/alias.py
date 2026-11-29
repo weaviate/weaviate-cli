@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import click
-from weaviate import WeaviateClient
 
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.errors import CLIError, ExitCode
 from weaviate_cli.identifiers import ALIAS
-from weaviate_cli.managers.alias_manager import AliasManager
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
@@ -18,6 +18,9 @@ from weaviate_cli.runtime import (
     handle_command_error,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 
 @click.group("alias", cls=AXGroup)
@@ -39,6 +42,8 @@ def create_alias_cli(
     ctx: click.Context, alias_name: str, collection: str, json_output: bool | None
 ) -> None:
     """Create an alias pointing to a collection."""
+    from weaviate_cli.managers.alias_manager import AliasManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "alias create"
     client: WeaviateClient | None = None
@@ -77,6 +82,8 @@ def list_aliases_cli(
     ctx: click.Context, collection: str | None, json_output: bool | None
 ) -> None:
     """List all aliases, or aliases for a specific collection."""
+    from weaviate_cli.managers.alias_manager import AliasManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "alias list"
     client: WeaviateClient | None = None
@@ -136,6 +143,8 @@ def get_alias_cli(
     ctx: click.Context, alias_name: str, json_output: bool | None
 ) -> None:
     """Get details for a specific alias."""
+    from weaviate_cli.managers.alias_manager import AliasManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "alias get"
     client: WeaviateClient | None = None
@@ -185,6 +194,8 @@ def update_alias_cli(
     ctx: click.Context, alias_name: str, collection: str, json_output: bool | None
 ) -> None:
     """Repoint an existing alias to a collection."""
+    from weaviate_cli.managers.alias_manager import AliasManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "alias update"
     client: WeaviateClient | None = None
@@ -218,6 +229,8 @@ def delete_alias_cli(
     ctx: click.Context, alias_name: str, json_output: bool | None
 ) -> None:
     """Delete a collection alias."""
+    from weaviate_cli.managers.alias_manager import AliasManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "alias delete"
     client: WeaviateClient | None = None

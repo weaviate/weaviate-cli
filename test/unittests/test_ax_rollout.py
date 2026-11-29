@@ -239,7 +239,7 @@ def test_node_list_allows_shards_with_collection_and_rejects_minimal_conflict(
             "weaviate_cli.commands.node.get_client_from_context",
             return_value=mock_client,
         ),
-        patch("weaviate_cli.commands.node.NodeManager") as mock_nm_cls,
+        patch("weaviate_cli.managers.node_manager.NodeManager") as mock_nm_cls,
     ):
         ok_res = cli_runner.invoke(
             main, ["node", "list", "--shards", "--collection", "Articles"]
@@ -276,7 +276,7 @@ def test_shard_state_501_returns_helpful_hint(cli_runner):
             "weaviate_cli.commands.shard.get_client_from_context",
             return_value=mock_client,
         ),
-        patch("weaviate_cli.commands.shard.ClusterManager") as mock_cm_cls,
+        patch("weaviate_cli.managers.cluster_manager.ClusterManager") as mock_cm_cls,
     ):
         mock_cm_cls.return_value.query_sharding_state.side_effect = err_501
         res = cli_runner.invoke(main, ["shard", "state", "Articles"])

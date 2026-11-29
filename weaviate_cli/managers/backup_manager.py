@@ -17,6 +17,7 @@ from weaviate.classes.backup import BackupLocation
 from weaviate.client import WeaviateClient
 
 from weaviate_cli.defaults import (
+    COMPRESSION_LEVEL_CHOICES,
     CancelBackupDefaults,
     CreateBackupDefaults,
     GetBackupDefaults,
@@ -40,16 +41,6 @@ COMPRESSION_LEVEL_MAP: dict[str, BackupCompressionLevel] = {
     "no-compression": BackupCompressionLevel.NO_COMPRESSION,
     "nocompression": BackupCompressionLevel.NO_COMPRESSION,
 }
-
-COMPRESSION_LEVEL_CHOICES: tuple[str, ...] = (
-    "default",
-    "best-speed",
-    "best-compression",
-    "zstd-best-speed",
-    "zstd-default",
-    "zstd-best-compression",
-    "no-compression",
-)
 
 
 def _split_csv(value: str | None) -> list[str] | None:

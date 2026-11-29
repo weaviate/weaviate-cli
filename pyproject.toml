@@ -15,10 +15,6 @@ line-length = 88
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
 
-[tool.ruff.lint.per-file-ignores]
-# The CLI installs warning filters before importing the client.
-"cli.py" = ["E402"]
-
 [tool.pyright]
 include = ["cli.py", "weaviate_cli", "test"]
 pythonVersion = "3.10"

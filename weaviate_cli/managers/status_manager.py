@@ -3,18 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
-from weaviate import WeaviateClient
-from weaviate.exceptions import (
-    AuthenticationFailedError,
-    InsufficientPermissionsError,
-    MissingScopeError,
-    UnexpectedStatusCodeError,
-)
 
 from weaviate_cli import __version__
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 _VECTORIZER_PREFIXES: tuple[str, ...] = (
     "text2vec-",
@@ -27,6 +23,12 @@ McpProbeFn = Callable[[str, str | None], dict[str, Any]]
 
 
 def _is_forbidden_error(exc: Exception) -> bool:
+    from weaviate.exceptions import (
+        InsufficientPermissionsError,
+        MissingScopeError,
+        UnexpectedStatusCodeError,
+    )
+
     if isinstance(exc, (InsufficientPermissionsError, MissingScopeError)):
         return True
     if isinstance(exc, UnexpectedStatusCodeError):
@@ -35,6 +37,13 @@ def _is_forbidden_error(exc: Exception) -> bool:
 
 
 def _is_auth_or_not_supported_error(exc: Exception) -> bool:
+    from weaviate.exceptions import (
+        AuthenticationFailedError,
+        InsufficientPermissionsError,
+        MissingScopeError,
+        UnexpectedStatusCodeError,
+    )
+
     if isinstance(
         exc,
         (AuthenticationFailedError, InsufficientPermissionsError, MissingScopeError),

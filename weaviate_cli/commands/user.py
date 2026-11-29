@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
-from weaviate import WeaviateClient
-from weaviate.users.users import OwnUser, UserDB
 
 from weaviate_cli.completion.complete import role_name_complete
 from weaviate_cli.credentials import (
@@ -17,7 +15,6 @@ from weaviate_cli.credentials import (
 from weaviate_cli.defaults import UpdateUserDefaults
 from weaviate_cli.errors import CLIError, ExitCode
 from weaviate_cli.identifiers import DB_USER
-from weaviate_cli.managers.user_manager import UserManager, db_user_to_dict
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
@@ -30,6 +27,9 @@ from weaviate_cli.runtime import (
     require_confirmation,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 
 def _reserve_user_destination(
@@ -129,6 +129,8 @@ def create_user_cli(
 
     If storage fails after creation, recover the key from stdout even on exit 1.
     """
+    from weaviate_cli.managers.user_manager import UserManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "user create"
     client: WeaviateClient | None = None
@@ -173,6 +175,8 @@ def list_users_cli(
     json_output: bool | None,
 ) -> None:
     """List all users, or users assigned to a specific role."""
+    from weaviate_cli.managers.user_manager import UserManager, db_user_to_dict
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "user list"
     client: WeaviateClient | None = None
@@ -244,6 +248,10 @@ def get_user_cli(
     json_output: bool | None,
 ) -> None:
     """Get details for a specific user, or the current user if USER_NAME is omitted."""
+    from weaviate.users.users import OwnUser, UserDB
+
+    from weaviate_cli.managers.user_manager import UserManager, db_user_to_dict
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "user get"
     client: WeaviateClient | None = None
@@ -351,6 +359,8 @@ def update_user_cli(
     Rotation requires --store or --include-key. If storage fails after rotation,
     recover the replacement key from stdout even on exit 1.
     """
+    from weaviate_cli.managers.user_manager import UserManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "user update"
     client: WeaviateClient | None = None
@@ -458,6 +468,8 @@ def delete_user_cli(
     ctx: click.Context, user_name: str, yes: bool, json_output: bool | None
 ) -> None:
     """Delete a dynamic user in Weaviate (requires --yes)."""
+    from weaviate_cli.managers.user_manager import UserManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "user delete"
     require_confirmation(

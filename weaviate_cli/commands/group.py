@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
-from weaviate import WeaviateClient
 
 from weaviate_cli.completion.complete import role_name_complete
-from weaviate_cli.managers.group_manager import GroupManager
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
@@ -18,6 +16,9 @@ from weaviate_cli.runtime import (
     handle_command_error,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 
 @click.group("group", cls=AXGroup)
@@ -55,6 +56,8 @@ def list_groups_cli(
     json_output: bool | None,
 ) -> None:
     """List known OIDC groups, or groups assigned to a specific role."""
+    from weaviate_cli.managers.group_manager import GroupManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "group list"
     client: WeaviateClient | None = None
@@ -133,6 +136,8 @@ def get_group_cli(
     json_output: bool | None,
 ) -> None:
     """Get RBAC roles assigned to an OIDC group."""
+    from weaviate_cli.managers.group_manager import GroupManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "group get"
     client: WeaviateClient | None = None
@@ -195,6 +200,8 @@ def assign_group_role_cli(
     json_output: bool | None,
 ) -> None:
     """Assign one or more RBAC roles to an OIDC group."""
+    from weaviate_cli.managers.group_manager import GroupManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "group assign-role"
     client: WeaviateClient | None = None
@@ -245,6 +252,8 @@ def revoke_group_role_cli(
     json_output: bool | None,
 ) -> None:
     """Revoke one or more RBAC roles from an OIDC group."""
+    from weaviate_cli.managers.group_manager import GroupManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "group revoke-role"
     client: WeaviateClient | None = None

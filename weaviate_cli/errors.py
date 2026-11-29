@@ -7,16 +7,6 @@ from enum import IntEnum
 from typing import Any
 
 import click
-from weaviate.exceptions import (
-    AuthenticationFailedError,
-    InsufficientPermissionsError,
-    MissingScopeError,
-    UnexpectedStatusCodeError,
-    WeaviateConnectionError,
-    WeaviateGRPCUnavailableError,
-    WeaviateStartUpError,
-    WeaviateTimeoutError,
-)
 
 
 class ExitCode(IntEnum):
@@ -131,6 +121,17 @@ def _classify_exception_inner(
             message=str(exc) or "Invalid input.",
             exit_code=ExitCode.USAGE,
         )
+
+    from weaviate.exceptions import (
+        AuthenticationFailedError,
+        InsufficientPermissionsError,
+        MissingScopeError,
+        UnexpectedStatusCodeError,
+        WeaviateConnectionError,
+        WeaviateGRPCUnavailableError,
+        WeaviateStartUpError,
+        WeaviateTimeoutError,
+    )
 
     if isinstance(exc, AuthenticationFailedError):
         return CLIError(

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import click
-from weaviate import WeaviateClient
 
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.defaults import GetNodesDefaults
 from weaviate_cli.errors import CLIError, ExitCode
-from weaviate_cli.managers.node_manager import NodeManager
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
@@ -17,6 +17,9 @@ from weaviate_cli.runtime import (
     handle_command_error,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 
 @click.group("node", cls=AXGroup)
@@ -79,6 +82,8 @@ def list_nodes_cli(
     json_output: bool | None,
 ) -> None:
     """List cluster nodes and their status."""
+    from weaviate_cli.managers.node_manager import NodeManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "node list"
     client: WeaviateClient | None = None
@@ -134,6 +139,8 @@ def node_stats_cli(
     json_output: bool | None,
 ) -> None:
     """Show Raft consensus and cluster synchronization statistics (/v1/cluster/statistics)."""
+    from weaviate_cli.managers.node_manager import NodeManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "node stats"
     client: WeaviateClient | None = None

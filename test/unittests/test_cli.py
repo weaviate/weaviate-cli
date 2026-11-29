@@ -150,7 +150,7 @@ def test_main_passes_env_file_to_config_manager(cli_runner, tmp_path):
         mock_manager = MagicMock()
         mock_manager.list_collections.return_value = []
         with patch(
-            "weaviate_cli.commands.collection.CollectionManager",
+            "weaviate_cli.managers.collection_manager.CollectionManager",
             return_value=mock_manager,
         ):
             result = cli_runner.invoke(
@@ -468,7 +468,7 @@ def test_rbac001_user_warning_is_filtered():
 
     from weaviate.warnings import _Warnings
 
-    from cli import configure_warning_filters
+    from weaviate_cli.sdk_warnings import configure_warning_filters
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

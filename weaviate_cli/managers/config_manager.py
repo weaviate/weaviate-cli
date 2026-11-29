@@ -1,18 +1,20 @@
+from __future__ import annotations
+
 import json
 import os
 import socket
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import click
-import weaviate
-from weaviate.config import AdditionalConfig
-from weaviate.config import Timeout as WeaviateTimeout
-from weaviate.exceptions import WeaviateGRPCUnavailableError
 
 from weaviate_cli.errors import CLIError, ExitCode
+
+if TYPE_CHECKING:
+    import weaviate
+    from weaviate.config import AdditionalConfig
 
 _WEAVIATE_ENV_KEYS: frozenset[str] = frozenset(
     {"WEAVIATE_URL", "WEAVIATE_API_KEY", "WEAVIATE_GRPC_URL"}
@@ -487,6 +489,9 @@ class ConfigManager:
         self, async_client: bool
     ) -> weaviate.WeaviateClient | weaviate.WeaviateAsyncClient:
         """Internal method to create client based on async flag."""
+        import weaviate
+        from weaviate.exceptions import WeaviateGRPCUnavailableError
+
         auth_config: weaviate.auth.AuthCredentials | None = None
         additional_config: AdditionalConfig | None = self.__additional_config_if_slow()
 
@@ -589,6 +594,9 @@ class ConfigManager:
             return None
         if str(env_flag).strip().lower() not in {"1", "true", "yes", "on"}:
             return None
+        from weaviate.config import AdditionalConfig
+        from weaviate.config import Timeout as WeaviateTimeout
+
         defaults = AdditionalConfig().timeout
         return AdditionalConfig(
             timeout=WeaviateTimeout(

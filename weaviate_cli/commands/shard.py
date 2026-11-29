@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import click
-from weaviate import WeaviateClient
-from weaviate.exceptions import UnexpectedStatusCodeError
 
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.defaults import GetShardsDefaults, UpdateShardsDefaults
 from weaviate_cli.errors import CLIError, ExitCode
-from weaviate_cli.managers.cluster_manager import ClusterManager
-from weaviate_cli.managers.shard_manager import ShardManager
 from weaviate_cli.runtime import (
     CONFIRMATION_HINT,
     DEFAULT_CONTEXT_SETTINGS,
@@ -22,6 +20,9 @@ from weaviate_cli.runtime import (
     require_confirmation,
 )
 from weaviate_cli.utils import get_client_from_context
+
+if TYPE_CHECKING:
+    from weaviate import WeaviateClient
 
 
 @click.group("shard", cls=AXGroup)
@@ -47,6 +48,8 @@ def list_shards_cli(
     ctx: click.Context, collection: str | None, json_output: bool | None
 ) -> None:
     """List shards for all collections or a specific collection."""
+    from weaviate_cli.managers.shard_manager import ShardManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "shard list"
     client: WeaviateClient | None = None
@@ -116,6 +119,8 @@ def update_shards_cli(
     json_output: bool | None,
 ) -> None:
     """Update shard statuses."""
+    from weaviate_cli.managers.shard_manager import ShardManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "shard update"
 
@@ -190,6 +195,10 @@ def shard_state_cli(
     json_output: bool | None,
 ) -> None:
     """Inspect sharding state for a collection."""
+    from weaviate.exceptions import UnexpectedStatusCodeError
+
+    from weaviate_cli.managers.cluster_manager import ClusterManager
+
     runtime = get_runtime(ctx, json_override=json_output)
     command = "shard state"
     client: WeaviateClient | None = None

@@ -3,9 +3,8 @@ import os
 import click
 from click.parser import split_arg_string
 
-from weaviate_cli.managers.collection_manager import CollectionManager
 from weaviate_cli.managers.config_manager import ConfigManager
-from weaviate_cli.managers.role_manager import RoleManager
+from weaviate_cli.sdk_warnings import prepare_sdk
 from weaviate_cli.utils import get_client_from_context
 
 
@@ -30,6 +29,9 @@ def get_user_parameter(ctx, args, incomplete):
 
 
 def role_name_complete(ctx: click.Context, param: str, incomplete: str) -> list[str]:
+    prepare_sdk()
+    from weaviate_cli.managers.role_manager import RoleManager
+
     config = get_config_parameter(ctx, param, incomplete)
     user = get_user_parameter(ctx, param, incomplete)
     ctx.obj = {"config": ConfigManager(config, user)}
@@ -50,6 +52,9 @@ def role_name_complete(ctx: click.Context, param: str, incomplete: str) -> list[
 def collection_name_complete(
     ctx: click.Context, param: str, incomplete: str
 ) -> list[str]:
+    prepare_sdk()
+    from weaviate_cli.managers.collection_manager import CollectionManager
+
     config = get_config_parameter(ctx, param, incomplete)
     user = get_user_parameter(ctx, param, incomplete)
     ctx.obj = {"config": ConfigManager(config, user)}

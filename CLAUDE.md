@@ -29,7 +29,7 @@ make test           # Run unit tests
 
 - **`weaviate_cli/runtime.py`**: Shared AX runtime — `AXGroup`, `DEFAULT_CONTEXT_SETTINGS` (`-h`/`--help`), `resolve_json_output()`, `emit_success()`, `emit_warning()`, `emit_error()`, `handle_command_error()`, `require_confirmation()`
 - **`weaviate_cli/errors.py`**: `ExitCode` (`0` ok, `1` runtime, `2` usage/validation, `3` auth/RBAC, `4` not-found/conflict, `5` connectivity/dependency), `CLIError`, and `classify_exception()`
-- **`weaviate_cli/managers/config_manager.py`**: `ConfigManager` (created once in `cli.py`, stored in `ctx.obj["config"]`), handling precedence: CLI flags (`--url`, `--api-key`, `--grpc-url`) > `--env-file` > `WEAVIATE_*` env vars > `--config-file` > `~/.config/weaviate/config.json` > `localhost:8080`
+- **`weaviate_cli/managers/config_manager.py`**: `ConfigManager` (created on operational command invocation, stored in `ctx.obj["config"]`), handling precedence: CLI flags (`--url`, `--api-key`, `--grpc-url`) > `--env-file` > `WEAVIATE_*` env vars > `--config-file` > `~/.config/weaviate/config.json` > `localhost:8080`
 - **`weaviate_cli/commands/`**: `local`, `cloud`, `config`, `mcp`, `status`, `guide`, `collection`, `tenant`, `alias`, `node`, `shard`, `replication`, `backup`, `export`, `role`, `user`, `group`
 - **`weaviate_cli/defaults.py`**: Dataclass defaults for admin/DDL commands (no QA fixture defaults)
 - **`weaviate_cli/utils.py`**: `get_client_from_context()`, `parse_permission()`, and shared helpers
@@ -53,5 +53,7 @@ make test           # Run unit tests
 ## Self-Documenting CLI & Discovery
 
 The CLI is intentionally self-sufficient — local `.claude/skills/` files were removed to prevent documentation drift (cross-surface routing skills live upstream in `weaviate/agent-skills`). Discovery lives directly in the binary via `-h`/`--help`, `weaviate-cli guide [topic]`, and `weaviate-cli guide --schema [topic]`.
+
+Help, version, and guide introspection must not import the Weaviate SDK or resolve a cluster profile. Click parses operational command arguments before loading the profile, so an invalid argument takes precedence over a malformed profile. Keep SDK-backed imports off the Click declaration path. Collection flag choices are CLI-owned and tested against the installed SDK; declarative JSON validation still uses SDK enums.
 
 When adding or changing commands or options, update the implementation, Click `--help`/epilogs, unit tests, and `weaviate_cli/commands/guide.py` (when topic notes or common workflows change).
