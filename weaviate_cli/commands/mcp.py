@@ -259,7 +259,10 @@ def mcp_config(
     runtime = get_runtime(ctx, json_override=json_output)
     command = "mcp config"
     try:
-        if raw and json_output is True:
+        root_json_explicit = ctx.find_root().params.get("json_output") is True
+        if raw and (
+            json_output is True or runtime.explicit_json is True or root_json_explicit
+        ):
             raise CLIError(
                 code="CONFLICTING_OPTIONS",
                 message="--raw cannot be combined with --json.",
@@ -320,6 +323,8 @@ def mcp_config(
                 )
 
         if raw:
+            for item in result.get("prerequisites") or ():
+                emit_warning(runtime, item)
             click.echo(json.dumps(result["config"], indent=2))
             return
 

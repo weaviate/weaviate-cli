@@ -30,14 +30,14 @@ make test           # Run unit tests
 - **`weaviate_cli/runtime.py`**: Shared AX runtime — `AXGroup`, `DEFAULT_CONTEXT_SETTINGS` (`-h`/`--help`), `resolve_json_output()`, `emit_success()`, `emit_warning()`, `emit_error()`, `handle_command_error()`, `require_confirmation()`
 - **`weaviate_cli/errors.py`**: `ExitCode` (`0` ok, `1` runtime, `2` usage/validation, `3` auth/RBAC, `4` not-found/conflict, `5` connectivity/dependency), `CLIError`, and `classify_exception()`
 - **`weaviate_cli/managers/config_manager.py`**: `ConfigManager` (created once in `cli.py`, stored in `ctx.obj["config"]`), handling precedence: CLI flags (`--url`, `--api-key`, `--grpc-url`) > `--env-file` > `WEAVIATE_*` env vars > `--config-file` > `~/.config/weaviate/config.json` > `localhost:8080`
-- **`weaviate_cli/commands/`**: `local`, `cloud`, `config`, `mcp`, `status`, `guide`, `collection`, `tenant`, `alias`, `node`, `shard`, `replication`, `backup`, `export`, `role`, `user`
+- **`weaviate_cli/commands/`**: `local`, `cloud`, `config`, `mcp`, `status`, `guide`, `collection`, `tenant`, `alias`, `node`, `shard`, `replication`, `backup`, `export`, `role`, `user`, `group`
 - **`weaviate_cli/defaults.py`**: Dataclass defaults for admin/DDL commands (no QA fixture defaults)
 - **`weaviate_cli/utils.py`**: `get_client_from_context()`, `parse_permission()`, and shared helpers
 
 ## Key Conventions
 
 - **Grammar & flags**: `noun-verb` subcommands (`<resource> <action>`) and `kebab-case` long options (enforced by `test_cli.py`). Every group uses `cls=AXGroup` and every leaf command uses `context_settings=DEFAULT_CONTEXT_SETTINGS` (`-h`/`--help`).
-- **JSON envelope**: Every leaf command supports `--json/--no-json` (parameter `json_output: bool | None = None`, auto-enabled when `!isatty()`, enforced by `test_ax_rollout.py`) and emits a `data`/`error`/`metadata` envelope via `emit_success()` / `handle_command_error()`.
+- **JSON envelope**: Every leaf command supports `--json/--no-json` (parameter `json_output: bool | None = None`, auto-enabled when `!isatty()`, enforced by `test_ax_rollout.py`) and emits a `data`/`error`/`metadata` envelope via `emit_success()` / `handle_command_error()`. Narrow exception: file-export/template modes (`local template`, `collection create --template`, and `mcp config --raw`) emit bare file-ready YAML/JSON to `stdout` for direct redirection while still routing warnings/prerequisites to `stderr` and errors through `handle_command_error()`.
 - **Stream hygiene**: Keep `stdout` strictly for command output; route all warnings, progress notices, and text-mode errors to `stderr` (`emit_warning()` / `click.echo(..., err=True)`).
 - **Exit codes**: Classify all errors through `handle_command_error(ctx, runtime, exc, command=...)` / `CLIError` so semantic exit codes (`0`..`5`) apply consistently.
 - **Safety**: Guard destructive or bulk mutations with `--yes` via `require_confirmation()`. Preflight key destinations before issuing, retrieving, or rotating a key. Do not overwrite credentials. Only `--include-key` opts into plaintext stdout on success. If every requested save fails after issuance, exit nonzero and return the key on stdout for recovery, never on stderr.
@@ -50,10 +50,8 @@ make test           # Run unit tests
 - **Integration tests**: `test/integration/` — requires a running Weaviate cluster.
 - **CI**: `make lint` + `make typecheck` + build check -> unit tests (Python 3.10–3.13) -> integration tests.
 
-## Agent Skills
+## Self-Documenting CLI & Discovery
 
-Skills live in `.claude/skills/`:
-- `operating-weaviate-cli/` — Using the CLI for cluster lifecycle, DDL, and admin (with four-surface routing)
-- `contributing-to-weaviate-cli/` — Developing and testing the CLI codebase
+The CLI is intentionally self-sufficient — local `.claude/skills/` files were removed to prevent documentation drift (cross-surface routing skills live upstream in `weaviate/agent-skills`). Discovery lives directly in the binary via `-h`/`--help`, `weaviate-cli guide [topic]`, and `weaviate-cli guide --schema [topic]`.
 
-When adding new commands or options, update the code, unit tests, `weaviate_cli/commands/guide.py` (if needed), and the relevant skill documentation.
+When adding or changing commands or options, update the implementation, Click `--help`/epilogs, unit tests, and `weaviate_cli/commands/guide.py` (when topic notes or common workflows change).

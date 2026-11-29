@@ -406,9 +406,13 @@ def test_mcp_config_raw_emits_bare_json_and_rejects_explicit_json(cli_runner, tm
         raw_res = cli_runner.invoke(
             main, ["mcp", "config", "--client", "claude-code", "--raw"]
         )
-        conflict_res = cli_runner.invoke(
+        local_conflict_res = cli_runner.invoke(
             main, ["mcp", "config", "--client", "claude-code", "--raw", "--json"]
         )
+        global_conflict_res = cli_runner.invoke(
+            main, ["--json", "mcp", "config", "--client", "claude-code", "--raw"]
+        )
+        guide_res = cli_runner.invoke(main, ["guide", "mcp"])
 
     assert raw_res.exit_code == 0, raw_res.stderr
     parsed = json.loads(raw_res.stdout)
@@ -417,6 +421,42 @@ def test_mcp_config_raw_emits_bare_json_and_rejects_explicit_json(cli_runner, tm
     assert "raw-secret" not in raw_res.stdout
     assert "Endpoint:" not in raw_res.stdout
 
-    assert conflict_res.exit_code == 2
-    err = json.loads(conflict_res.stdout)["error"]
-    assert err["code"] == "CONFLICTING_OPTIONS"
+    assert local_conflict_res.exit_code == 2
+    assert (
+        json.loads(local_conflict_res.stdout)["error"]["code"] == "CONFLICTING_OPTIONS"
+    )
+
+    assert global_conflict_res.exit_code == 2
+    assert (
+        json.loads(global_conflict_res.stdout)["error"]["code"] == "CONFLICTING_OPTIONS"
+    )
+
+    assert guide_res.exit_code == 0, guide_res.stderr
+    assert "--raw" in guide_res.stdout
+
+
+def test_mcp_config_raw_claude_desktop_emits_prerequisites_to_stderr(
+    cli_runner, tmp_path
+):
+    with patch.dict(
+        "os.environ",
+        {
+            "HOME": str(tmp_path),
+            "WEAVIATE_URL": "https://demo.weaviate.cloud",
+            "WEAVIATE_API_KEY": "desktop-secret",
+        },
+        clear=True,
+    ):
+        res = cli_runner.invoke(
+            main, ["mcp", "config", "--client", "claude-desktop", "--raw"]
+        )
+
+    assert res.exit_code == 0
+    parsed = json.loads(res.stdout)
+    assert list(parsed.keys()) == ["mcpServers"]
+    assert parsed["mcpServers"]["weaviate"]["command"] == "mcp-proxy"
+    assert "desktop-secret" not in res.stdout
+    assert "desktop-secret" not in res.stderr
+    assert "mcp-proxy" in res.stderr
+    assert "which mcp-proxy" in res.stderr
+    assert "${WEAVIATE_API_KEY}" in res.stderr
