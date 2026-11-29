@@ -14,7 +14,13 @@ from weaviate import WeaviateClient
 from weaviate_cli.completion.complete import collection_name_complete
 from weaviate_cli.defaults import UpdateCollectionDefaults
 from weaviate_cli.errors import CLIError, ExitCode
-from weaviate_cli.identifiers import COLLECTION, PROPERTY, QUALIFIED_COLLECTION, VECTOR
+from weaviate_cli.identifiers import (
+    COLLECTION,
+    PROPERTY,
+    QUALIFIED_COLLECTION,
+    TENANT,
+    VECTOR,
+)
 from weaviate_cli.managers.collection_manager import CollectionManager
 from weaviate_cli.runtime import (
     CONFIRMATION_HINT,
@@ -77,8 +83,6 @@ def _render_collections_table(rows: list[dict[str, Any]]) -> None:
     table.field_names = [
         "Collection",
         "Multitenancy",
-        "Tenants",
-        "Objects",
         "Repl. Factor",
         "Vector Index",
         "Named Vectors",
@@ -90,8 +94,6 @@ def _render_collections_table(rows: list[dict[str, Any]]) -> None:
             [
                 row["name"],
                 "True" if row["multitenancy"] else "False",
-                row["tenant_count"],
-                row["object_count"],
                 row["replication_factor"],
                 row["vector_index"],
                 "True" if row["named_vectors"] else "False",
@@ -369,7 +371,7 @@ def create_collection_cli(
 )
 @click.pass_context
 def list_collections_cli(ctx: click.Context, json_output: bool | None) -> None:
-    """List all collections in Weaviate."""
+    """List collections and their schema settings, without tenant or object counts."""
     runtime = get_runtime(ctx, json_override=json_output)
     command = "collection list"
     client: WeaviateClient | None = None
@@ -382,6 +384,50 @@ def list_collections_cli(ctx: click.Context, json_output: bool | None) -> None:
             {"collections": rows, "total": len(rows)},
             command=command,
             text_renderer=lambda: _render_collections_table(rows),
+        )
+    except Exception as exc:
+        handle_command_error(ctx, runtime, exc, command=command)
+    finally:
+        if client is not None:
+            client.close()
+
+
+@collection_group.command(
+    "count",
+    short_help="Count objects in one collection or tenant.",
+    context_settings=DEFAULT_CONTEXT_SETTINGS,
+)
+@click.argument("name", type=COLLECTION, shell_complete=collection_name_complete)
+@click.option(
+    "--tenant",
+    type=TENANT,
+    help="Required for multi-tenant collections; count only this tenant.",
+)
+@click.option(
+    "--json/--no-json",
+    "json_output",
+    default=None,
+    help="Output JSON envelope (auto-enabled when stdout is not a TTY).",
+)
+@click.pass_context
+def count_collection_cli(
+    ctx: click.Context, name: str, tenant: str | None, json_output: bool | None
+) -> None:
+    """Count objects in one collection or tenant. This aggregation can be expensive; for cluster-wide statistics, use 'weaviate-cli node list --collections' instead.
+
+    Node statistics sum shard counts across nodes and can include replicas. They are not a count of distinct objects.
+    """
+    runtime = get_runtime(ctx, json_override=json_output)
+    command = "collection count"
+    client: WeaviateClient | None = None
+    try:
+        client = get_client_from_context(ctx)
+        count = CollectionManager(client).count_objects(name, tenant=tenant)
+        emit_success(
+            runtime,
+            {"collection": name, "tenant": tenant, "object_count": count},
+            command=command,
+            text_renderer=lambda: click.echo(count),
         )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)

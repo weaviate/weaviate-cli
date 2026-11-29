@@ -1,9 +1,10 @@
 """Unit tests for CollectionManager adapter (data-only, no stdout coupling)."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 import weaviate.classes.config as wvc
+from weaviate.collections.classes.config_vector_index import VectorIndexType
 from weaviate.exceptions import WeaviateConnectionError
 
 from weaviate_cli.errors import CLIError, ExitCode
@@ -144,35 +145,41 @@ def test_get_collection_returns_dict_and_raises_not_found(mock_client):
     assert exc_info.value.exit_code == ExitCode.NOT_FOUND
 
 
-def test_list_collections(mock_client):
-    mock_collections = MagicMock()
-    mock_client.collections = mock_collections
-    mock_collections.list_all.return_value = {"Articles": MagicMock()}
+def test_list_collections_reads_full_schemas_once(mock_client):
+    legacy = MagicMock(vector_config=None, vectorizer="text2vec-weaviate")
+    legacy.vector_index_type = VectorIndexType.HNSW
+    legacy.multi_tenancy_config.enabled = False
+    legacy.replication_config.factor = 1
+    title = MagicMock()
+    title.vectorizer.vectorizer = "text2vec-transformers"
+    title.vector_index_config.vector_index_type.return_value = VectorIndexType.FLAT
+    named = MagicMock(
+        vector_config={"title": title}, vectorizer=None, vector_index_type=None
+    )
+    named.multi_tenancy_config.enabled = True
+    named.replication_config.factor = 3
+    mock_client.collections = MagicMock()
+    mock_client.collections.list_all.return_value = {"Articles": legacy, "Books": named}
 
-    mock_col = MagicMock()
-    mock_col.__len__.return_value = 42
-    mock_schema = MagicMock()
-    mock_schema.vector_config = None
-    mock_schema.vectorizer = MagicMock(value="text2vec-weaviate")
-    mock_schema.vector_index_type = MagicMock(value="hnsw")
-    mock_schema.multi_tenancy_config.enabled = False
-    mock_schema.replication_config.factor = 1
-    mock_col.config.get.return_value = mock_schema
-    mock_collections.get.return_value = mock_col
-
-    manager = CollectionManager(mock_client)
-    rows = manager.list_collections()
+    rows = CollectionManager(mock_client).list_collections()
+    assert mock_client.mock_calls == [call.collections.list_all(simple=False)]
     assert rows == [
         {
             "name": "Articles",
             "multitenancy": False,
-            "tenant_count": 0,
-            "object_count": 42,
             "replication_factor": 1,
             "vector_index": "hnsw",
             "named_vectors": False,
             "vectorizer": "text2vec-weaviate",
-        }
+        },
+        {
+            "name": "Books",
+            "multitenancy": True,
+            "replication_factor": 3,
+            "vector_index": "flat",
+            "named_vectors": True,
+            "vectorizer": "text2vec-transformers",
+        },
     ]
 
 

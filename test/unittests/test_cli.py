@@ -179,6 +179,7 @@ def test_main_noun_verb_commands_registered():
         "collection": {
             "create",
             "list",
+            "count",
             "get",
             "add-property",
             "add-vector",
@@ -474,6 +475,105 @@ def test_rbac001_user_warning_is_filtered():
         configure_warning_filters()
         _Warnings.unknown_permission_encountered({"action": "manage_namespaces"})
     assert caught == []
+
+
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+@pytest.mark.parametrize("empty", [False, True], ids=["populated", "empty"])
+def test_collection_list_renders_schema_inventory(cli_runner, mode, empty):
+    schema = MagicMock(vector_config=None, vectorizer=None, vector_index_type="flat")
+    schema.multi_tenancy_config.enabled = True
+    schema.replication_config.factor = 2
+    with patch("cli.ConfigManager") as config:
+        client = config.return_value.get_client.return_value
+        client.collections.list_all.return_value = {} if empty else {"Books": schema}
+        result = cli_runner.invoke(main, [mode, "collection", "list"])
+
+    assert result.exit_code == 0, result.stdout
+    client.close.assert_called_once_with()
+    assert result.stderr == ""
+    if mode == "--json":
+        row = {
+            "name": "Books",
+            "multitenancy": True,
+            "replication_factor": 2,
+            "vector_index": "flat",
+            "named_vectors": False,
+            "vectorizer": "None",
+        }
+        assert json.loads(result.stdout) == {
+            "data": {"collections": [] if empty else [row], "total": 0 if empty else 1},
+            "error": None,
+            "metadata": {"command": "collection list", "exit_code": 0},
+        }
+    elif empty:
+        assert result.stdout == "No collections found.\n"
+    else:
+        cells = [
+            [cell.strip() for cell in line.strip("|").split("|")]
+            for line in result.stdout.splitlines()
+            if line.startswith("|")
+        ]
+        assert cells == [
+            [
+                "Collection",
+                "Multitenancy",
+                "Repl. Factor",
+                "Vector Index",
+                "Named Vectors",
+                "Vectorizer",
+            ],
+            ["Books", "True", "2", "flat", "False", "None"],
+        ]
+        assert result.stdout.endswith("Total: 1 collections\n")
+
+
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+@pytest.mark.parametrize("tenant", [None, "north"])
+def test_collection_count_uses_only_selected_scope(cli_runner, mode, tenant):
+    args = [mode, "collection", "count", "Books"]
+    if tenant is not None:
+        args += ["--tenant", tenant]
+    with patch("cli.ConfigManager") as config:
+        client = config.return_value.get_client.return_value
+        collection = client.collections.get.return_value
+        collection.__len__.return_value = 17
+        scoped = collection.with_tenant.return_value
+        scoped.__len__.return_value = 0
+        result = cli_runner.invoke(main, args)
+
+    assert result.exit_code == 0, result.stdout
+    client.collections.get.assert_called_once_with("Books")
+    collection.tenants.get.assert_not_called()
+    if tenant is None:
+        collection.with_tenant.assert_not_called()
+        collection.__len__.assert_called_once_with()
+        expected_count = 17
+    else:
+        collection.with_tenant.assert_called_once_with(tenant)
+        collection.__len__.assert_not_called()
+        scoped.__len__.assert_called_once_with()
+        expected_count = 0
+    if mode == "--json":
+        assert json.loads(result.stdout)["data"] == {
+            "collection": "Books",
+            "tenant": tenant,
+            "object_count": expected_count,
+        }
+    else:
+        assert result.stdout == f"{expected_count}\n"
+    client.close.assert_called_once_with()
+
+
+def test_collection_count_discovery_points_to_cluster_stats(cli_runner):
+    help_result = cli_runner.invoke(main, ["collection", "count", "--help"])
+    schema = cli_runner.invoke(main, ["guide", "--schema", "collection"])
+    assert help_result.exit_code == schema.exit_code == 0
+    summary = json.loads(schema.stdout)["data"]["schema"]["subcommands"]["count"][
+        "summary"
+    ]
+    for text in (" ".join(help_result.stdout.split()), summary):
+        assert "expensive" in text
+        assert "weaviate-cli node list --collections" in text
 
 
 def test_collection_list_connection_error_exit_code_5(cli_runner):

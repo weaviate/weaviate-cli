@@ -13,7 +13,6 @@ from weaviate.client import WeaviateClient
 from weaviate.collections import Collection
 from weaviate.collections.classes.config import _CollectionConfigSimple
 from weaviate.collections.classes.config_vector_index import VectorFilterStrategy
-from weaviate.collections.classes.tenants import TenantActivityStatus
 from weaviate.connect import executor
 from weaviate.connect.v4 import _ExpectedStatusCodes
 from weaviate.exceptions import (
@@ -412,13 +411,6 @@ class CollectionManager:
     def __init__(self, client: WeaviateClient) -> None:
         self.client = client
 
-    def _get_total_objects_with_multitenant(self, col_obj: Collection) -> int:
-        total = 0
-        for tenant in col_obj.tenants.get().values():
-            if tenant.activity_status == TenantActivityStatus.ACTIVE:
-                total += len(col_obj.with_tenant(tenant))
-        return total
-
     def get_all_collections(self) -> dict[str, _CollectionConfigSimple]:
         return self.client.collections.list_all()
 
@@ -459,15 +451,10 @@ class CollectionManager:
         return warnings
 
     def list_collections(self) -> list[dict[str, Any]]:
-        """Return summary metadata rows for all collections in the cluster."""
-        collections = self.client.collections.list_all()
-        if not collections:
-            return []
-
+        """Return a schema inventory without querying objects or tenants."""
+        collections = self.client.collections.list_all(simple=False)
         rows: list[dict[str, Any]] = []
-        for col_name in collections:
-            col_obj = self.client.collections.get(col_name)
-            schema = col_obj.config.get()
+        for col_name, schema in collections.items():
             vectorizer = "None"
             vector_index_type = "None"
             named_vectors = False
@@ -488,20 +475,10 @@ class CollectionManager:
                 if schema.vector_index_type:
                     vector_index_type = _enum_str(schema.vector_index_type)
 
-            mt_enabled = bool(schema.multi_tenancy_config.enabled)
-            tenant_count = len(col_obj.tenants.get()) if mt_enabled else 0
-            object_count = (
-                self._get_total_objects_with_multitenant(col_obj)
-                if mt_enabled
-                else len(col_obj)
-            )
-
             rows.append(
                 {
                     "name": col_name,
-                    "multitenancy": mt_enabled,
-                    "tenant_count": tenant_count,
-                    "object_count": object_count,
+                    "multitenancy": bool(schema.multi_tenancy_config.enabled),
                     "replication_factor": schema.replication_config.factor,
                     "vector_index": vector_index_type,
                     "named_vectors": named_vectors,
@@ -510,6 +487,13 @@ class CollectionManager:
             )
 
         return rows
+
+    def count_objects(self, collection: str, *, tenant: str | None = None) -> int:
+        """Run one server-side count. Multi-tenant collections require a tenant."""
+        target = self.client.collections.get(collection)
+        if tenant is not None:
+            target = target.with_tenant(tenant)
+        return len(target)
 
     def get_collection(self, collection: str) -> dict[str, Any]:
         """Return the native /v1/schema dict for a single collection."""
