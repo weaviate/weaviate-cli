@@ -464,6 +464,24 @@ def test_validate_collection_update_spec_rejects_immutable_and_unknown_nested_fi
     )
 
 
+@pytest.mark.parametrize(
+    ("ttl", "expected_clocks"),
+    [
+        ({}, ("_creationTimeUnix",)),
+        ({"enabled": True}, ("_creationTimeUnix", "_lastUpdateTimeUnix")),
+        ({"deleteOn": ""}, ("_creationTimeUnix", "_lastUpdateTimeUnix")),
+    ],
+)
+def test_object_ttl_diagnostics_name_server_clocks(ttl, expected_clocks):
+    _, [issue] = validate_collection_update_spec({"objectTtlConfig": ttl})
+    guidance = f"{issue.message} {issue.hint or ''}"
+    for clock in expected_clocks:
+        assert clock in guidance
+    for property_name in ("creationTime", "updateTime"):
+        assert f"'{property_name}'" not in guidance
+        assert f'"{property_name}"' not in guidance
+
+
 def test_validate_collection_update_spec_object_ttl_required_and_valid_cases():
     # Missing deleteOn when enabled=true must fail offline (including --dry-run)
     _, missing_issues = validate_collection_update_spec(
