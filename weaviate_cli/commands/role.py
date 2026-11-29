@@ -319,25 +319,17 @@ def assign_role_cli(
         client = get_client_from_context(ctx)
         if group_id:
             result = GroupManager(client).assign_roles(group_id, role_names)
-            emit_success(
-                runtime,
-                result,
-                command=command,
-                text_renderer=lambda: click.echo(result["message"]),
-            )
         else:
             assert user_name is not None
-            user_manager = UserManager(client)
-            emit_captured_json_or_text(
-                runtime,
-                command=command,
-                invoke=lambda as_json: user_manager.add_role(
-                    role_name=role_names,
-                    user_name=user_name,
-                    user_type=user_type,
-                    json_output=as_json,
-                ),
+            result = UserManager(client).add_role(
+                role_name=role_names, user_name=user_name, user_type=user_type
             )
+        emit_success(
+            runtime,
+            result,
+            command=command,
+            text_renderer=lambda: click.echo(result["message"]),
+        )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)
     finally:
@@ -408,25 +400,17 @@ def revoke_role_cli(
         client = get_client_from_context(ctx)
         if group_id:
             result = GroupManager(client).revoke_roles(group_id, role_names)
-            emit_success(
-                runtime,
-                result,
-                command=command,
-                text_renderer=lambda: click.echo(result["message"]),
-            )
         else:
             assert user_name is not None
-            user_manager = UserManager(client)
-            emit_captured_json_or_text(
-                runtime,
-                command=command,
-                invoke=lambda as_json: user_manager.revoke_role(
-                    role_name=role_names,
-                    user_name=user_name,
-                    user_type=user_type,
-                    json_output=as_json,
-                ),
+            result = UserManager(client).revoke_role(
+                role_name=role_names, user_name=user_name, user_type=user_type
             )
+        emit_success(
+            runtime,
+            result,
+            command=command,
+            text_renderer=lambda: click.echo(result["message"]),
+        )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)
     finally:

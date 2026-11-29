@@ -1,4 +1,3 @@
-import json
 from unittest.mock import Mock
 
 import pytest
@@ -334,70 +333,6 @@ def test_print_user(user_manager, capsys):
     # Assert
     captured = capsys.readouterr()
     assert captured.out == f"User: {user}\n"
-
-
-# ---------------------------------------------------------------------------
-# add_role json_output
-# ---------------------------------------------------------------------------
-
-
-def test_add_role_json_output(user_manager, capsys):
-    role_name = ("admin",)
-    user_name = "test_user"
-    user_manager.client.get_meta.return_value = {"version": "1.30.0"}
-
-    user_manager.add_role(role_name, user_name, "db", json_output=True)
-
-    out = capsys.readouterr().out
-    data = json.loads(out)
-    assert data["status"] == "success"
-    assert "admin" in data["message"]
-    assert user_name in data["message"]
-
-
-def test_add_role_text_output(user_manager, capsys):
-    role_name = ("admin",)
-    user_name = "test_user"
-    user_manager.client.get_meta.return_value = {"version": "1.30.0"}
-
-    user_manager.add_role(role_name, user_name, "db", json_output=False)
-
-    out = capsys.readouterr().out
-    assert "admin" in out
-    assert user_name in out
-    assert "assigned" in out
-
-
-# ---------------------------------------------------------------------------
-# revoke_role json_output
-# ---------------------------------------------------------------------------
-
-
-def test_revoke_role_json_output(user_manager, capsys):
-    role_name = ("admin",)
-    user_name = "test_user"
-    user_manager.client.get_meta.return_value = {"version": "1.30.0"}
-
-    user_manager.revoke_role(role_name, user_name, "db", json_output=True)
-
-    out = capsys.readouterr().out
-    data = json.loads(out)
-    assert data["status"] == "success"
-    assert "admin" in data["message"]
-    assert user_name in data["message"]
-
-
-def test_revoke_role_text_output(user_manager, capsys):
-    role_name = ("admin",)
-    user_name = "test_user"
-    user_manager.client.get_meta.return_value = {"version": "1.30.0"}
-
-    user_manager.revoke_role(role_name, user_name, "db", json_output=False)
-
-    out = capsys.readouterr().out
-    assert "admin" in out
-    assert user_name in out
-    assert "revoked" in out
 
 
 def test_update_user_deactivate_with_revoke_key(user_manager):

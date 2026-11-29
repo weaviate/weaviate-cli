@@ -61,6 +61,71 @@ def test_unchanged_user_has_no_success_receipt(cli_runner, flags):
     assert payload["error"]["code"] == "CONFLICT"
 
 
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+@pytest.mark.parametrize(
+    "action,verb", [("assign", "assigned to"), ("revoke", "revoked from")]
+)
+@pytest.mark.parametrize(
+    "target,subject",
+    [
+        (["--user", "alex"], "db user 'alex'"),
+        (["--user", "alex", "--user-type", "oidc"], "oidc user 'alex'"),
+        (["--group", "eng"], "OIDC group 'eng'"),
+    ],
+)
+def test_role_mutation_output(cli_runner, mode, action, verb, target, subject):
+    with (
+        patch("cli.ConfigManager") as config,
+        patch("weaviate_cli.managers.user_manager.version", return_value="4.25.0"),
+    ):
+        client = config.return_value.get_client.return_value
+        client.get_meta.return_value = {"version": "1.30.0"}
+        result = cli_runner.invoke(
+            main,
+            [mode, "role", action, *target, "--role", "viewer", "--role", "writer"],
+        )
+
+    assert result.exit_code == 0, result.stdout
+    assert result.stderr == ""
+    message = f"Role(s) ['viewer', 'writer'] {verb} {subject} successfully."
+    if mode == "--json":
+        data: dict[str, object] = {"status": "success", "message": message}
+        if target[0] == "--group":
+            data.update(group_id="eng", group_type="oidc", roles=["viewer", "writer"])
+        assert json.loads(result.stdout) == {
+            "data": data,
+            "error": None,
+            "metadata": {"command": f"role {action}", "exit_code": 0},
+        }
+    else:
+        assert result.stdout == message + "\n"
+    client.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+def test_role_revoke_unsupported_server_output(cli_runner, mode):
+    with (
+        patch("cli.ConfigManager") as config,
+        patch("weaviate_cli.managers.user_manager.version", return_value="4.25.0"),
+    ):
+        client = config.return_value.get_client.return_value
+        client.get_meta.return_value = {"version": "1.29.0"}
+        result = cli_runner.invoke(
+            main, [mode, "role", "revoke", "--user", "alex", "--role", "viewer"]
+        )
+
+    assert result.exit_code == 2
+    if mode == "--json":
+        envelope = json.loads(result.stdout)
+        assert envelope["data"] is None
+        assert envelope["error"]["code"] == "UNSUPPORTED_SERVER"
+    else:
+        assert result.stdout == ""
+        assert "UNSUPPORTED_SERVER" in result.stderr
+    assert not client.users.method_calls
+    client.close.assert_called_once_with()
+
+
 @pytest.mark.parametrize("kind", ["db", "oidc"])
 def test_role_list_uses_assignment_permissions(cli_runner, kind):
     with (

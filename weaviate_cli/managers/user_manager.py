@@ -174,9 +174,8 @@ class UserManager:
         role_name: tuple[str, ...],
         user_name: str,
         user_type: str = "db",
-        json_output: bool = False,
-    ) -> None:
-        """Assign a role to a user."""
+    ) -> dict[str, str]:
+        """Assign roles to a user and return the success status and message."""
         try:
             if older_than_version(self.client, "1.30.0"):
                 self.client.users.assign_roles(
@@ -190,33 +189,22 @@ class UserManager:
                 self.client.users.oidc.assign_roles(
                     user_id=user_name, role_names=list(role_name)
                 )
-            if json_output:
-                click.echo(
-                    json.dumps(
-                        {
-                            "status": "success",
-                            "message": f"Role(s) {list(role_name)} assigned to {user_type} user '{user_name}' successfully.",
-                        },
-                        indent=2,
-                    )
-                )
-            else:
-                click.echo(
-                    f"Role(s) {list(role_name)} assigned to {user_type} user '{user_name}' successfully."
-                )
         except Exception as e:
             raise Exception(
                 f"Error assigning {user_type} role '{role_name}' to user '{user_name}': {e}"
             ) from e
+        return {
+            "status": "success",
+            "message": f"Role(s) {list(role_name)} assigned to {user_type} user '{user_name}' successfully.",
+        }
 
     def revoke_role(
         self,
         role_name: tuple[str, ...],
         user_name: str,
         user_type: str = "db",
-        json_output: bool = False,
-    ) -> None:
-        """Revoke only from the selected identity type, never from an untyped subject."""
+    ) -> dict[str, str]:
+        """Revoke roles only from the selected identity type and return the success status and message."""
         if Version(version("weaviate-client")) < Version("4.25.0"):
             raise CLIError(
                 "UNSUPPORTED_CLIENT",
@@ -238,24 +226,14 @@ class UserManager:
                 self.client.users.oidc.revoke_roles(
                     user_id=user_name, role_names=list(role_name)
                 )
-            if json_output:
-                click.echo(
-                    json.dumps(
-                        {
-                            "status": "success",
-                            "message": f"Role(s) {list(role_name)} revoked from {user_type} user '{user_name}' successfully.",
-                        },
-                        indent=2,
-                    )
-                )
-            else:
-                click.echo(
-                    f"Role(s) {list(role_name)} revoked from {user_type} user '{user_name}' successfully."
-                )
         except Exception as e:
             raise Exception(
                 f"Error revoking {user_type} role '{role_name}' from user '{user_name}': {e}"
             ) from e
+        return {
+            "status": "success",
+            "message": f"Role(s) {list(role_name)} revoked from {user_type} user '{user_name}' successfully.",
+        }
 
     def print_user(self, user: str, json_output: bool = False) -> None:
         """Print user roles in a human readable format."""
