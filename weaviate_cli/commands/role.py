@@ -13,7 +13,7 @@ from weaviate_cli.identifiers import ROLE
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
-    emit_captured_json_or_text,
+    RuntimeContext,
     emit_success,
     get_runtime,
     handle_command_error,
@@ -24,6 +24,15 @@ from weaviate_cli.utils import get_client_from_context
 if TYPE_CHECKING:
     from weaviate import WeaviateClient
     from weaviate.rbac.models import Role
+
+
+def _emit_role_success(runtime: RuntimeContext, command: str, message: str) -> None:
+    emit_success(
+        runtime,
+        {"status": "success", "message": message},
+        command=command,
+        text_renderer=lambda: click.echo(message),
+    )
 
 
 @click.group("role", cls=AXGroup)
@@ -71,13 +80,9 @@ def create_role_cli(
     client: WeaviateClient | None = None
     try:
         client = get_client_from_context(ctx)
-        role_man = RoleManager(client)
-        emit_captured_json_or_text(
-            runtime,
-            command=command,
-            invoke=lambda as_json: role_man.create_role(
-                role_name=role_name, permissions=permission, json_output=as_json
-            ),
+        RoleManager(client).create_role(role_name=role_name, permissions=permission)
+        _emit_role_success(
+            runtime, command, f"Role '{role_name}' created successfully in Weaviate."
         )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)
@@ -243,13 +248,9 @@ def delete_role_cli(
     client: WeaviateClient | None = None
     try:
         client = get_client_from_context(ctx)
-        role_manager = RoleManager(client)
-        emit_captured_json_or_text(
-            runtime,
-            command=command,
-            invoke=lambda as_json: role_manager.delete_role(
-                role_name=role_name, json_output=as_json
-            ),
+        RoleManager(client).delete_role(role_name=role_name)
+        _emit_role_success(
+            runtime, command, f"Role '{role_name}' deleted successfully."
         )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)
@@ -454,13 +455,9 @@ def add_permission_cli(
     client: WeaviateClient | None = None
     try:
         client = get_client_from_context(ctx)
-        role_manager = RoleManager(client)
-        emit_captured_json_or_text(
-            runtime,
-            command=command,
-            invoke=lambda as_json: role_manager.add_permission(
-                permission=permission, role_name=role_name, json_output=as_json
-            ),
+        RoleManager(client).add_permission(permission=permission, role_name=role_name)
+        _emit_role_success(
+            runtime, command, f"Permission(s) added to role '{role_name}' successfully."
         )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)
@@ -499,13 +496,13 @@ def revoke_permission_cli(
     client: WeaviateClient | None = None
     try:
         client = get_client_from_context(ctx)
-        role_manager = RoleManager(client)
-        emit_captured_json_or_text(
+        RoleManager(client).revoke_permission(
+            permission=permission, role_name=role_name
+        )
+        _emit_role_success(
             runtime,
-            command=command,
-            invoke=lambda as_json: role_manager.revoke_permission(
-                permission=permission, role_name=role_name, json_output=as_json
-            ),
+            command,
+            f"Permission(s) revoked from role '{role_name}' successfully.",
         )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)

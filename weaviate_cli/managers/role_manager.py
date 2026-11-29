@@ -1,7 +1,5 @@
-import json
 from collections.abc import Mapping
 
-import click
 from weaviate import WeaviateClient
 from weaviate.rbac.models import Role
 
@@ -22,8 +20,8 @@ class RoleManager:
         self,
         role_name: str = CreateRoleDefaults.role_name,
         permissions: tuple = CreateRoleDefaults.permission,
-        json_output: bool = False,
     ) -> None:
+        """Create a role with the supplied permissions."""
         try:
             rbac_permissions = []
             for perm in permissions:
@@ -34,18 +32,6 @@ class RoleManager:
                     rbac_permissions.append(parsed)
 
             self.client.roles.create(role_name=role_name, permissions=rbac_permissions)
-            if json_output:
-                click.echo(
-                    json.dumps(
-                        {
-                            "status": "success",
-                            "message": f"Role '{role_name}' created successfully in Weaviate.",
-                        },
-                        indent=2,
-                    )
-                )
-            else:
-                click.echo(f"Role '{role_name}' created successfully in Weaviate.")
         except Exception as e:
             raise Exception(f"Error creating role '{role_name}': {e}") from e
 
@@ -75,9 +61,8 @@ class RoleManager:
                 f"Error getting roles from {user_type} user '{user_name}': {e}"
             ) from e
 
-    def delete_role(
-        self, role_name: str = DeleteRoleDefaults.role_name, json_output: bool = False
-    ) -> None:
+    def delete_role(self, role_name: str = DeleteRoleDefaults.role_name) -> None:
+        """Delete an existing role by name."""
         try:
             if not self.client.roles.exists(role_name=role_name):
                 raise CLIError(
@@ -87,18 +72,6 @@ class RoleManager:
                 )
             self.client.roles.delete(role_name=role_name)
             assert not self.client.roles.exists(role_name=role_name)
-            if json_output:
-                click.echo(
-                    json.dumps(
-                        {
-                            "status": "success",
-                            "message": f"Role '{role_name}' deleted successfully.",
-                        },
-                        indent=2,
-                    )
-                )
-            else:
-                click.echo(f"Role '{role_name}' deleted successfully.")
         except Exception as e:
             raise Exception(f"Error deleting role '{role_name}': {e}") from e
 
@@ -115,9 +88,8 @@ class RoleManager:
         except Exception as e:
             raise Exception(f"Error getting role of current user: {e}") from e
 
-    def add_permission(
-        self, permission: tuple[str, ...], role_name: str, json_output: bool = False
-    ) -> None:
+    def add_permission(self, permission: tuple[str, ...], role_name: str) -> None:
+        """Add the specified permissions to a role."""
         try:
             rbac_permissions = []
             for perm in permission:
@@ -129,26 +101,13 @@ class RoleManager:
             self.client.roles.add_permissions(
                 permissions=rbac_permissions, role_name=role_name
             )
-            if json_output:
-                click.echo(
-                    json.dumps(
-                        {
-                            "status": "success",
-                            "message": f"Permission(s) added to role '{role_name}' successfully.",
-                        },
-                        indent=2,
-                    )
-                )
-            else:
-                click.echo(f"Permission(s) added to role '{role_name}' successfully.")
         except Exception as e:
             raise Exception(
                 f"Error adding permission '{permission}' to role '{role_name}': {e}"
             ) from e
 
-    def revoke_permission(
-        self, permission: tuple[str, ...], role_name: str, json_output: bool = False
-    ) -> None:
+    def revoke_permission(self, permission: tuple[str, ...], role_name: str) -> None:
+        """Remove the specified permissions from a role."""
         try:
             rbac_permissions = []
             for perm in permission:
@@ -160,20 +119,6 @@ class RoleManager:
             self.client.roles.remove_permissions(
                 permissions=rbac_permissions, role_name=role_name
             )
-            if json_output:
-                click.echo(
-                    json.dumps(
-                        {
-                            "status": "success",
-                            "message": f"Permission(s) revoked from role '{role_name}' successfully.",
-                        },
-                        indent=2,
-                    )
-                )
-            else:
-                click.echo(
-                    f"Permission(s) revoked from role '{role_name}' successfully."
-                )
         except Exception as e:
             raise Exception(
                 f"Error revoking permission '{permission}' from role '{role_name}': {e}"

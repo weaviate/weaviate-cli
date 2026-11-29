@@ -32,6 +32,68 @@ def test_invalid_permission_rejects_entire_batch(cli_runner, action, invalid):
 
 
 @pytest.mark.parametrize("mode", ["--json", "--no-json"])
+@pytest.mark.parametrize(
+    "action,sdk_method,message",
+    [
+        ("create", "create", "Role 'viewer' created successfully in Weaviate."),
+        (
+            "add-permission",
+            "add_permissions",
+            "Permission(s) added to role 'viewer' successfully.",
+        ),
+        (
+            "revoke-permission",
+            "remove_permissions",
+            "Permission(s) revoked from role 'viewer' successfully.",
+        ),
+    ],
+)
+def test_role_permission_mutation_output(cli_runner, mode, action, sdk_method, message):
+    from weaviate.classes.rbac import Permissions
+
+    with patch("cli.ConfigManager") as config:
+        client = config.return_value.get_client.return_value
+        result = cli_runner.invoke(
+            main, [mode, "role", action, "viewer", "-p", "read_data:Books"]
+        )
+
+    assert result.exit_code == 0, result.stdout
+    assert result.stderr == ""
+    getattr(client.roles, sdk_method).assert_called_once_with(
+        role_name="viewer", permissions=Permissions.data(collection="Books", read=True)
+    )
+    if mode == "--json":
+        assert json.loads(result.stdout) == {
+            "data": {"status": "success", "message": message},
+            "error": None,
+            "metadata": {"command": f"role {action}", "exit_code": 0},
+        }
+    else:
+        assert result.stdout == message + "\n"
+
+
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+def test_role_delete_success_output(cli_runner, mode):
+    with patch("cli.ConfigManager") as config:
+        client = config.return_value.get_client.return_value
+        client.roles.exists.side_effect = [True, False]
+        result = cli_runner.invoke(main, [mode, "role", "delete", "viewer", "--yes"])
+
+    assert result.exit_code == 0, result.stdout
+    assert result.stderr == ""
+    client.roles.delete.assert_called_once_with(role_name="viewer")
+    message = "Role 'viewer' deleted successfully."
+    if mode == "--json":
+        assert json.loads(result.stdout) == {
+            "data": {"status": "success", "message": message},
+            "error": None,
+            "metadata": {"command": "role delete", "exit_code": 0},
+        }
+    else:
+        assert result.stdout == message + "\n"
+
+
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
 def test_missing_alias_update_is_not_success(cli_runner, mode):
     with patch("cli.ConfigManager") as config:
         client = config.return_value.get_client.return_value
