@@ -1,4 +1,3 @@
-import json
 from unittest.mock import MagicMock
 
 import pytest
@@ -96,12 +95,12 @@ class TestCreateTenants:
         with pytest.raises(Exception, match="does not have multi-tenancy enabled"):
             manager.create_tenants(collection="TestCollection")
 
-    def test_happy_path_creates_n_tenants_from_zero_text_output(
-        self, mock_client: MagicMock, capsys
+    def test_happy_path_creates_n_tenants_from_zero_message(
+        self, mock_client: MagicMock
     ) -> None:
         """
         With no existing tenants, creates N tenants named Tenant-0 … Tenant-N-1
-        and emits the text success message.
+        and returns the success message.
         """
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
@@ -118,24 +117,23 @@ class TestCreateTenants:
         }
         mock_collection.tenants.get_by_names.return_value = created
 
-        manager.create_tenants(
+        result = manager.create_tenants(
             collection="TestCollection",
             tenant_suffix=tenant_suffix,
             number_tenants=number_tenants,
             state="active",
-            json_output=False,
         )
 
-        out = capsys.readouterr().out
-        assert str(number_tenants) in out
-        assert "tenants added" in out
-        assert "'ACTIVE'" in out
-        assert "TenantActivityStatus." not in out
+        message = result["message"]
+        assert str(number_tenants) in message
+        assert "tenants added" in message
+        assert "'ACTIVE'" in message
+        assert "TenantActivityStatus." not in message
 
-    def test_happy_path_creates_n_tenants_from_zero_json_output(
-        self, mock_client: MagicMock, capsys
+    def test_happy_path_creates_n_tenants_from_zero_result(
+        self, mock_client: MagicMock
     ) -> None:
-        """create_tenants emits valid JSON with json_output=True."""
+        """create_tenants returns the mutation result."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
         mock_collection.tenants.get.return_value = {}
@@ -148,22 +146,19 @@ class TestCreateTenants:
         }
         mock_collection.tenants.get_by_names.return_value = created
 
-        manager.create_tenants(
+        result = manager.create_tenants(
             collection="TestCollection",
             tenant_suffix=tenant_suffix,
             number_tenants=number_tenants,
             state="active",
-            json_output=True,
         )
 
-        out = capsys.readouterr().out
-        data = json.loads(out)
-        assert data["status"] == "success"
-        assert data["tenants_created"] == number_tenants
-        assert str(number_tenants) in data["message"]
+        assert result["status"] == "success"
+        assert result["tenants_created"] == number_tenants
+        assert str(number_tenants) in result["message"]
 
     def test_continues_numbering_from_highest_plus_one(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         """
         When existing tenants are present that follow the pattern, new tenants
@@ -187,21 +182,20 @@ class TestCreateTenants:
         }
         mock_collection.tenants.get_by_names.return_value = created
 
-        manager.create_tenants(
+        result = manager.create_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=number_new,
             state="active",
-            json_output=False,
         )
 
         # Verify get_by_names was called with the new names only
         mock_collection.tenants.get_by_names.assert_called_once_with(expected_new_names)
-        out = capsys.readouterr().out
-        assert str(number_new) in out
+        message = result["message"]
+        assert str(number_new) in message
 
     def test_skips_tenant_with_non_numeric_index_in_suffix_pattern(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         """
         When an existing tenant matches the suffix prefix but has a non-numeric
@@ -218,20 +212,19 @@ class TestCreateTenants:
         mock_collection.tenants.get_by_names.return_value = {"Tenant-0": new_tenant}
 
         # Should succeed: generates "Tenant-0" because highest_index stays -1
-        manager.create_tenants(
+        result = manager.create_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=1,
             state="active",
-            json_output=False,
         )
 
         mock_collection.tenants.create.assert_called_once()
-        out = capsys.readouterr().out
-        assert "1" in out
+        message = result["message"]
+        assert "1" in message
 
     def test_ignores_tenants_with_different_suffix(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         """
         When an existing tenant does not start with the provided suffix,
@@ -245,20 +238,19 @@ class TestCreateTenants:
         new_tenant = _make_tenant(TenantActivityStatus.ACTIVE)
         mock_collection.tenants.get_by_names.return_value = {"Tenant-0": new_tenant}
 
-        manager.create_tenants(
+        result = manager.create_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=1,
             state="active",
-            json_output=False,
         )
 
         mock_collection.tenants.create.assert_called_once()
-        out = capsys.readouterr().out
-        assert "1" in out
+        message = result["message"]
+        assert "1" in message
 
     def test_uses_batching_when_tenant_batch_size_provided(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         """When tenant_batch_size is given, tenants.create is called in batches."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
@@ -279,7 +271,6 @@ class TestCreateTenants:
             number_tenants=number_tenants,
             tenant_batch_size=batch_size,
             state="active",
-            json_output=False,
         )
 
         # 5 tenants with batch_size=2 → 3 calls: [0,1], [2,3], [4]
@@ -309,7 +300,7 @@ class TestCreateTenants:
             )
 
     def test_uses_get_fallback_for_version_lt_1_25(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         """
         For Weaviate < 1.25.0, verification falls back to tenants.get() instead
@@ -331,18 +322,17 @@ class TestCreateTenants:
         # Call 2 (verify, old-version fallback): returns created tenants
         mock_collection.tenants.get.side_effect = [{}, all_tenants]
 
-        manager.create_tenants(
+        result = manager.create_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=2,
             state="active",
-            json_output=False,
         )
 
         # get_by_names must NOT have been called for old versions
         mock_collection.tenants.get_by_names.assert_not_called()
-        out = capsys.readouterr().out
-        assert "2" in out
+        message = result["message"]
+        assert "2" in message
 
 
 # ---------------------------------------------------------------------------
@@ -382,9 +372,7 @@ class TestDeleteTenants:
                 number_tenants=1,
             )
 
-    def test_happy_path_deletes_tenants_text_output(
-        self, mock_client: MagicMock, capsys
-    ) -> None:
+    def test_happy_path_deletes_tenants_message(self, mock_client: MagicMock) -> None:
         """delete_tenants deletes the requested number and prints text output."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
@@ -395,44 +383,36 @@ class TestDeleteTenants:
         mock_collection.tenants.get.return_value = {tenant_name: mock_tenant}
         mock_collection.tenants.get_by_names.return_value = {}
 
-        manager.delete_tenants(
+        result = manager.delete_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=1,
-            json_output=False,
         )
 
         mock_collection.tenants.remove.assert_called_once_with([mock_tenant])
-        out = capsys.readouterr().out
-        assert "1" in out
-        assert "deleted" in out
+        message = result["message"]
+        assert "1" in message
+        assert "deleted" in message
 
-    def test_happy_path_deletes_tenants_json_output(
-        self, mock_client: MagicMock, capsys
-    ) -> None:
-        """delete_tenants emits valid JSON with json_output=True."""
+    def test_happy_path_deletes_tenants_result(self, mock_client: MagicMock) -> None:
+        """delete_tenants returns the mutation result."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
         mock_tenant = _make_tenant(TenantActivityStatus.ACTIVE)
         mock_collection.tenants.get.return_value = {"Tenant-0": mock_tenant}
         mock_collection.tenants.get_by_names.return_value = {}
 
-        manager.delete_tenants(
+        result = manager.delete_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=1,
-            json_output=True,
         )
 
-        out = capsys.readouterr().out
-        data = json.loads(out)
-        assert data["status"] == "success"
-        assert data["tenants_deleted"] == 1
-        assert "deleted" in data["message"]
+        assert result["status"] == "success"
+        assert result["tenants_deleted"] == 1
+        assert "deleted" in result["message"]
 
-    def test_deletes_only_up_to_number_tenants(
-        self, mock_client: MagicMock, capsys
-    ) -> None:
+    def test_deletes_only_up_to_number_tenants(self, mock_client: MagicMock) -> None:
         """
         When there are more tenants than number_tenants, only the first
         number_tenants are deleted.
@@ -450,7 +430,6 @@ class TestDeleteTenants:
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=2,
-            json_output=False,
         )
 
         # Batch delete: single call with list of tenants to delete
@@ -458,7 +437,7 @@ class TestDeleteTenants:
         removed = mock_collection.tenants.remove.call_args[0][0]
         assert len(removed) == 2
 
-    def test_deletes_using_tenants_list(self, mock_client: MagicMock, capsys) -> None:
+    def test_deletes_using_tenants_list(self, mock_client: MagicMock) -> None:
         """When tenants_list is provided, get_by_names is used."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
@@ -474,7 +453,6 @@ class TestDeleteTenants:
             tenant_suffix="Tenant",
             tenants_list=["Tenant-5"],
             number_tenants=1,
-            json_output=False,
         )
 
         # get() should NOT be called when tenants_list is provided
@@ -482,9 +460,7 @@ class TestDeleteTenants:
         assert mock_collection.tenants.get_by_names.call_count == 2
         mock_collection.tenants.remove.assert_called_once_with([specific_tenant])
 
-    def test_delete_all_with_wildcard_suffix(
-        self, mock_client: MagicMock, capsys
-    ) -> None:
+    def test_delete_all_with_wildcard_suffix(self, mock_client: MagicMock) -> None:
         """When tenant_suffix='*', all tenants in the collection are deleted."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
@@ -499,7 +475,6 @@ class TestDeleteTenants:
             collection="TestCollection",
             tenant_suffix="*",
             number_tenants=2,
-            json_output=False,
         )
 
         # Batch delete: single call with all tenants
@@ -514,10 +489,8 @@ class TestDeleteTenants:
 
 
 class TestGetTenants:
-    def test_happy_path_all_tenants_json_output(
-        self, mock_client: MagicMock, capsys
-    ) -> None:
-        """get_tenants returns all tenants and emits valid JSON."""
+    def test_happy_path_all_tenants_result(self, mock_client: MagicMock) -> None:
+        """get_tenants returns tenant rows and summary counts."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
         active_tenant = _make_tenant(TenantActivityStatus.ACTIVE)
@@ -532,43 +505,36 @@ class TestGetTenants:
         result = manager.get_tenants(
             collection="TestCollection",
             tenant_id=None,
-            verbose=False,
-            json_output=True,
         )
 
-        assert result == tenants
-        out = capsys.readouterr().out
-        data = json.loads(out)
-        assert data["summary"]["total"] == 2
-        assert data["summary"]["active"] == 1
-        assert data["summary"]["inactive"] == 1
-        assert len(data["tenants"]) == 2
+        assert [row["name"] for row in result["tenants"]] == list(tenants)
+
+        assert result["summary"]["total"] == 2
+        assert result["summary"]["active"] == 1
+        assert result["summary"]["inactive"] == 1
+        assert len(result["tenants"]) == 2
 
     def test_happy_path_all_tenants_verbose_text_output(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock, cli_stdout
     ) -> None:
         """get_tenants with verbose=True prints per-tenant rows."""
-        manager, mock_collection = _make_manager_and_collection(mock_client)
+        _, mock_collection = _make_manager_and_collection(mock_client)
 
         t = _make_tenant(TenantActivityStatus.ACTIVE)
         mock_collection.tenants.get.return_value = {"Tenant-0": t}
 
-        manager.get_tenants(
-            collection="TestCollection",
-            tenant_id=None,
-            verbose=True,
-            json_output=False,
+        out = cli_stdout(
+            mock_client, "--no-json tenant list --collection TestCollection --verbose"
         )
 
-        out = capsys.readouterr().out
         assert "Tenant-0" in out
         assert "ACTIVE" in out
 
     def test_happy_path_all_tenants_summary_text_output(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock, cli_stdout
     ) -> None:
         """get_tenants with verbose=False prints the summary row."""
-        manager, mock_collection = _make_manager_and_collection(mock_client)
+        _, mock_collection = _make_manager_and_collection(mock_client)
 
         active_tenant = _make_tenant(TenantActivityStatus.ACTIVE)
         inactive_tenant = _make_tenant(TenantActivityStatus.INACTIVE)
@@ -579,14 +545,10 @@ class TestGetTenants:
             "Tenant-2": offloaded_tenant,
         }
 
-        manager.get_tenants(
-            collection="TestCollection",
-            tenant_id=None,
-            verbose=False,
-            json_output=False,
+        out = cli_stdout(
+            mock_client, "--no-json tenant list --collection TestCollection"
         )
 
-        out = capsys.readouterr().out
         # Summary header, data row, and compact tenant preview should be present
         assert "Number Tenants" in out
         assert "3" in out
@@ -595,7 +557,7 @@ class TestGetTenants:
         assert "Tenant-1 (INACTIVE)" in out
         assert "Tenant-2 (OFFLOADED)" in out
 
-    def test_with_tenant_id_found(self, mock_client: MagicMock, capsys) -> None:
+    def test_with_tenant_id_found(self, mock_client: MagicMock) -> None:
         """get_tenants returns the single tenant when tenant_id is given and found."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
@@ -605,12 +567,10 @@ class TestGetTenants:
         result = manager.get_tenants(
             collection="TestCollection",
             tenant_id="Tenant-5",
-            verbose=True,
-            json_output=False,
         )
 
         mock_collection.tenants.get_by_names.assert_called_once_with(["Tenant-5"])
-        assert "Tenant-5" in result
+        assert result["tenants"][0]["name"] == "Tenant-5"
 
     def test_with_tenant_id_not_found_raises(self, mock_client: MagicMock) -> None:
         """get_tenants raises when tenant_id is given but not found."""
@@ -622,12 +582,10 @@ class TestGetTenants:
             manager.get_tenants(
                 collection="TestCollection",
                 tenant_id="NonExistentTenant",
-                verbose=False,
-                json_output=False,
             )
 
-    def test_returns_tenant_dict(self, mock_client: MagicMock, capsys) -> None:
-        """get_tenants always returns the dict of tenants."""
+    def test_returns_tenant_rows(self, mock_client: MagicMock) -> None:
+        """Return the tenant name and activity status."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
         tenants = {"Tenant-0": _make_tenant(TenantActivityStatus.ACTIVE)}
@@ -635,10 +593,9 @@ class TestGetTenants:
 
         result = manager.get_tenants(
             collection="TestCollection",
-            json_output=False,
         )
 
-        assert result is tenants
+        assert result["tenants"] == [{"name": "Tenant-0", "activity_status": "ACTIVE"}]
 
 
 # ---------------------------------------------------------------------------
@@ -687,10 +644,8 @@ class TestUpdateTenants:
                 state="active",
             )
 
-    def test_happy_path_updates_state_json_output(
-        self, mock_client: MagicMock, capsys
-    ) -> None:
-        """update_tenants updates tenant state and emits valid JSON."""
+    def test_happy_path_updates_state_result(self, mock_client: MagicMock) -> None:
+        """update_tenants returns the updated tenant count."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
         inactive_tenant = _make_tenant(TenantActivityStatus.INACTIVE)
@@ -708,24 +663,19 @@ class TestUpdateTenants:
             "Tenant-0": updated_tenant,
         }
 
-        manager.update_tenants(
+        result = manager.update_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=1,
             state="active",
             tenants=None,
-            json_output=True,
         )
 
-        out = capsys.readouterr().out
-        data = json.loads(out)
-        assert data["status"] == "success"
-        assert data["tenants_updated"] == 1
+        assert result["status"] == "success"
+        assert result["tenants_updated"] == 1
 
-    def test_happy_path_updates_state_text_output(
-        self, mock_client: MagicMock, capsys
-    ) -> None:
-        """update_tenants emits text output when json_output=False."""
+    def test_happy_path_updates_state_message(self, mock_client: MagicMock) -> None:
+        """update_tenants reports the target status in the success message."""
         manager, mock_collection = _make_manager_and_collection(mock_client)
 
         inactive_tenant = _make_tenant(TenantActivityStatus.INACTIVE)
@@ -741,22 +691,21 @@ class TestUpdateTenants:
             "Tenant-0": updated_tenant,
         }
 
-        manager.update_tenants(
+        result = manager.update_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=1,
             state="active",
             tenants=None,
-            json_output=False,
         )
 
-        out = capsys.readouterr().out
-        assert "1" in out
-        assert "updated" in out
-        assert "'ACTIVE'" in out
-        assert "TenantActivityStatus." not in out
+        message = result["message"]
+        assert "1" in message
+        assert "updated" in message
+        assert "'ACTIVE'" in message
+        assert "TenantActivityStatus." not in message
 
-    def test_update_via_tenants_argument(self, mock_client: MagicMock, capsys) -> None:
+    def test_update_via_tenants_argument(self, mock_client: MagicMock) -> None:
         """
         When explicit tenant names are given,
         get_by_names is used to fetch those specific tenants.
@@ -771,22 +720,21 @@ class TestUpdateTenants:
             {"Tenant-3": cold_tenant},  # post-update verification
         ]
 
-        manager.update_tenants(
+        result = manager.update_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=1,
             state="cold",
             tenants=["Tenant-3"],
-            json_output=False,
         )
 
         # tenants.get() should NOT have been called for the suffix-filter path
         mock_collection.tenants.get.assert_not_called()
-        out = capsys.readouterr().out
-        assert "updated" in out
+        message = result["message"]
+        assert "updated" in message
 
     def test_uses_get_fallback_for_version_lt_1_25(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         """
         For Weaviate < 1.25.0, verification after update falls back to
@@ -808,22 +756,21 @@ class TestUpdateTenants:
             {"Tenant-0": updated_tenant},
         ]
 
-        manager.update_tenants(
+        result = manager.update_tenants(
             collection="TestCollection",
             tenant_suffix="Tenant",
             number_tenants=1,
             state="active",
             tenants=None,
-            json_output=False,
         )
 
         # get_by_names must NOT have been called for old versions
         mock_collection.tenants.get_by_names.assert_not_called()
-        out = capsys.readouterr().out
-        assert "updated" in out
+        message = result["message"]
+        assert "updated" in message
 
     def test_skips_update_call_when_tenant_already_in_desired_state(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         """
         When a tenant already has the target activity_status, tenants.update
@@ -847,7 +794,6 @@ class TestUpdateTenants:
             number_tenants=1,
             state="active",
             tenants=None,
-            json_output=False,
         )
 
         # Batch update: single call with list containing the existing tenant as-is
@@ -856,7 +802,7 @@ class TestUpdateTenants:
 
 class TestTenantScalingAndFiltering:
     def test_create_tenants_explicit_list_uses_get_by_names_not_full_scan(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         manager, mock_collection = _make_manager_and_collection(mock_client)
         existing_t = _make_tenant(TenantActivityStatus.ACTIVE)
@@ -867,11 +813,10 @@ class TestTenantScalingAndFiltering:
             {"t-new": new_t},
         ]
 
-        manager.create_tenants(
+        result = manager.create_tenants(
             collection="TestCollection",
             tenants_list=["t-existing", "t-new", "t-new"],
             state="active",
-            json_output=True,
         )
 
         mock_collection.tenants.get.assert_not_called()
@@ -880,11 +825,10 @@ class TestTenantScalingAndFiltering:
             "t-new",
         ]
         assert mock_collection.tenants.get_by_names.call_args_list[1][0][0] == ["t-new"]
-        data = json.loads(capsys.readouterr().out)
-        assert data["tenants_created"] == 1
+        assert result["tenants_created"] == 1
 
     def test_get_tenants_filters_state_prefix_limit_and_transitional_counts(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         manager, mock_collection = _make_manager_and_collection(mock_client)
         mock_collection.tenants.get.return_value = {
@@ -899,21 +843,20 @@ class TestTenantScalingAndFiltering:
             prefix="acme-",
             state="offloading",
             limit=1,
-            json_output=True,
         )
 
-        assert list(result.keys()) == ["acme-2"]
-        data = json.loads(capsys.readouterr().out)
-        assert data["tenants"] == [{"name": "acme-2", "activity_status": "OFFLOADING"}]
-        assert data["summary"]["total"] == 2
-        assert data["summary"]["offloading"] == 2
-        assert data["summary"]["onloading"] == 0
-        assert data["summary"]["returned"] == 1
-        assert data["summary"]["truncated"] is True
-        assert data["summary"]["total_unfiltered"] == 4
+        assert result["tenants"] == [
+            {"name": "acme-2", "activity_status": "OFFLOADING"}
+        ]
+        assert result["summary"]["total"] == 2
+        assert result["summary"]["offloading"] == 2
+        assert result["summary"]["onloading"] == 0
+        assert result["summary"]["returned"] == 1
+        assert result["summary"]["truncated"] is True
+        assert result["summary"]["total_unfiltered"] == 4
 
     def test_get_tenants_multiple_ids_reports_missing_and_not_found(
-        self, mock_client: MagicMock, capsys
+        self, mock_client: MagicMock
     ) -> None:
         from weaviate_cli.errors import CLIError, ExitCode
 
@@ -923,15 +866,13 @@ class TestTenantScalingAndFiltering:
             "t2": _make_tenant(TenantActivityStatus.ONLOADING),
         }
 
-        manager.get_tenants(
+        result = manager.get_tenants(
             collection="TestCollection",
             tenant_ids=["t1", "t2", "t3"],
-            json_output=True,
         )
-        data = json.loads(capsys.readouterr().out)
-        assert [t["name"] for t in data["tenants"]] == ["t1", "t2"]
-        assert data["summary"]["onloading"] == 1
-        assert data["missing"] == ["t3"]
+        assert [t["name"] for t in result["tenants"]] == ["t1", "t2"]
+        assert result["summary"]["onloading"] == 1
+        assert result["missing"] == ["t3"]
 
         mock_collection.tenants.get_by_names.return_value = {}
         with pytest.raises(CLIError) as exc_info:

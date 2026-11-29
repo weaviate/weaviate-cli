@@ -255,7 +255,7 @@ def test_node_list_allows_shards_with_collection_and_rejects_minimal_conflict(
         collections=False,
         collection="Articles",
         shard=None,
-        json_output=True,
+        include_empty_replication_factor=True,
     )
     assert bad_res.exit_code == 2
     assert json.loads(bad_res.stdout)["error"]["code"] == "CONFLICTING_OPTIONS"

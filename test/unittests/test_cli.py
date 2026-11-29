@@ -73,6 +73,56 @@ def test_role_permission_mutation_output(cli_runner, mode, action, sdk_method, m
 
 
 @pytest.mark.parametrize("mode", ["--json", "--no-json"])
+def test_node_list_empty_collection_reads_only_the_displayed_metadata(cli_runner, mode):
+    with patch("cli.ConfigManager") as config:
+        client = config.return_value.get_client.return_value
+        client.cluster.nodes.return_value = []
+        client.collections.get.return_value.config.get.return_value.replication_config.factor = 2
+        result = cli_runner.invoke(
+            main, [mode, "node", "list", "--collection", "Books"]
+        )
+
+    assert result.exit_code == 0, result.stdout
+    if mode == "--json":
+        assert json.loads(result.stdout)["data"] == {
+            "collection": "Books",
+            "replication_factor": 2,
+            "shards": [],
+        }
+        client.collections.get.assert_called_once_with("Books")
+        client.collections.get.return_value.config.get.assert_called_once_with()
+    else:
+        assert result.stdout == "No shards found for collection 'Books'\n"
+        client.collections.get.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+def test_shard_update_reports_only_completed_collections(cli_runner, mode):
+    with patch("cli.ConfigManager") as config:
+        client = config.return_value.get_client.return_value
+        client.collections.list_all.return_value = {"Books": {}, "Articles": {}}
+        shard = MagicMock()
+        shard.name = "s1"
+        collection_config = client.collections.get.return_value.config
+        collection_config.get_shards.return_value = [shard]
+        collection_config.update_shards.side_effect = [None, RuntimeError("failed")]
+        result = cli_runner.invoke(
+            main, [mode, "shard", "update", "--all", "--status", "READY", "--yes"]
+        )
+
+    assert result.exit_code == 1
+    if mode == "--no-json":
+        assert (
+            result.stdout
+            == "Shards '['s1']' updated to state 'READY' for collection 'Books'\n"
+        )
+        assert "failed" in result.stderr
+    else:
+        assert json.loads(result.stdout)["data"] is None
+    client.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
 def test_role_delete_success_output(cli_runner, mode):
     with patch("cli.ConfigManager") as config:
         client = config.return_value.get_client.return_value

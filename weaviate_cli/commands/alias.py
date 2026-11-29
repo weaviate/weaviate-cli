@@ -12,8 +12,8 @@ from weaviate_cli.identifiers import ALIAS
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
-    emit_captured_json_or_text,
     emit_success,
+    emit_success_message,
     get_runtime,
     handle_command_error,
 )
@@ -50,12 +50,11 @@ def create_alias_cli(
     try:
         client = get_client_from_context(ctx)
         alias_man = AliasManager(client)
-        emit_captured_json_or_text(
+        alias_man.create_alias(alias_name=alias_name, collection=collection)
+        emit_success_message(
             runtime,
-            command=command,
-            invoke=lambda as_json: alias_man.create_alias(
-                alias_name=alias_name, collection=collection, json_output=as_json
-            ),
+            command,
+            f"Alias '{alias_name}' to collection '{collection}' created successfully.",
         )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)
@@ -202,12 +201,11 @@ def update_alias_cli(
     try:
         client = get_client_from_context(ctx)
         alias_man = AliasManager(client)
-        emit_captured_json_or_text(
+        alias_man.update_alias(alias_name=alias_name, collection=collection)
+        emit_success_message(
             runtime,
-            command=command,
-            invoke=lambda as_json: alias_man.update_alias(
-                alias_name=alias_name, collection=collection, json_output=as_json
-            ),
+            command,
+            f"Alias '{alias_name}' to collection '{collection}' updated successfully.",
         )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)
@@ -237,12 +235,9 @@ def delete_alias_cli(
     try:
         client = get_client_from_context(ctx)
         alias_man = AliasManager(client)
-        emit_captured_json_or_text(
-            runtime,
-            command=command,
-            invoke=lambda as_json: alias_man.delete_alias(
-                alias_name=alias_name, json_output=as_json
-            ),
+        alias_man.delete_alias(alias_name=alias_name)
+        emit_success_message(
+            runtime, command, f"Alias '{alias_name}' deleted successfully."
         )
     except Exception as exc:
         handle_command_error(ctx, runtime, exc, command=command)

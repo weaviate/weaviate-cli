@@ -20,7 +20,7 @@ def test_get_shards_single_collection(mock_client):
     mock_shard.vector_queue_size = 0
     mock_collection.config.get_shards.return_value = [mock_shard]
 
-    manager.get_shards("TestCollection")
+    list(manager.iter_shards("TestCollection"))
 
     mock_client.collections.exists.assert_called_once_with("TestCollection")
     mock_client.collections.get.assert_called_once_with("TestCollection")
@@ -42,7 +42,7 @@ def test_get_shards_all_collections(mock_client):
     mock_shard.vector_queue_size = 0
     mock_collection.config.get_shards.return_value = [mock_shard]
 
-    manager.get_shards(None)
+    list(manager.iter_shards(None))
 
     assert mock_client.collections.get.call_count == 2
     mock_collection.config.get_shards.assert_called()
@@ -55,7 +55,7 @@ def test_get_shards_nonexistent_collection(mock_client):
     mock_collections.exists.return_value = False
 
     with pytest.raises(Exception) as exc_info:
-        manager.get_shards("NonexistentCollection")
+        list(manager.iter_shards("NonexistentCollection"))
     assert "does not exist" in str(exc_info.value)
 
 
@@ -71,7 +71,7 @@ def test_update_shards_single_collection(mock_client):
     mock_shard.name = "shard1"
     mock_collection.config.get_shards.return_value = [mock_shard]
 
-    manager.update_shards("READY", "TestCollection", "shard1", False)
+    list(manager.iter_shard_updates("READY", "TestCollection", "shard1", False))
 
     mock_collection.config.update_shards.assert_called_once_with("READY", ["shard1"])
 
@@ -88,7 +88,7 @@ def test_update_shards_all_collections(mock_client):
     mock_shard.name = "shard1"
     mock_collection.config.get_shards.return_value = [mock_shard]
 
-    manager.update_shards("READY", None, None, True)
+    list(manager.iter_shard_updates("READY", None, None, True))
 
     assert mock_client.collections.get.call_count == 2
     assert mock_collection.config.update_shards.call_count == 2
@@ -107,7 +107,11 @@ def test_update_shards_invalid_shard(mock_client):
     mock_collection.config.get_shards.return_value = [mock_shard]
 
     with pytest.raises(Exception) as exc_info:
-        manager.update_shards("READY", "TestCollection", "invalid_shard", False)
+        list(
+            manager.iter_shard_updates(
+                "READY", "TestCollection", "invalid_shard", False
+            )
+        )
     assert "does not exist" in str(exc_info.value)
 
 
@@ -115,16 +119,15 @@ def test_update_shards_invalid_all_flags(mock_client):
     manager = ShardManager(mock_client)
 
     with pytest.raises(Exception):
-        manager.update_shards("READY", "TestCollection", None, True)
+        list(manager.iter_shard_updates("READY", "TestCollection", None, True))
 
     with pytest.raises(Exception):
-        manager.update_shards("READY", None, "shard1", True)
+        list(manager.iter_shard_updates("READY", None, "shard1", True))
 
 
-def test_get_shards_json_uses_vector_queue_length(mock_client, capsys):
+def test_get_shards_json_uses_vector_queue_length(mock_client, cli_stdout):
     import json
 
-    manager = ShardManager(mock_client)
     mock_collections = MagicMock()
     mock_client.collections = mock_collections
     mock_collections.exists.return_value = True
@@ -138,7 +141,7 @@ def test_get_shards_json_uses_vector_queue_length(mock_client, capsys):
     mock_shard.vector_queue_size = 7
     mock_collection.config.get_shards.return_value = [mock_shard]
 
-    manager.get_shards("TestCollection", json_output=True)
-    payload = json.loads(capsys.readouterr().out)
+    stdout = cli_stdout(mock_client, "--json shard list --collection TestCollection")
+    payload = json.loads(stdout)["data"]
     assert payload["shards"][0]["vector_queue_length"] == 7
     assert "vector_queue_size" not in payload["shards"][0]

@@ -1,6 +1,3 @@
-import json
-
-import click
 import semver
 from weaviate import WeaviateClient
 from weaviate.collections.classes.tenants import Tenant, TenantActivityStatus
@@ -56,11 +53,8 @@ class TenantManager:
         tenant_batch_size: int | None = CreateTenantsDefaults.tenant_batch_size,
         state: str = CreateTenantsDefaults.state,
         tenants_list: list[str] | None = None,
-        json_output: bool = False,
-    ) -> None:
-        """
-        Create tenants for a given collection in Weaviate.
-        """
+    ) -> dict:
+        """Create missing tenants and report how many were added."""
         if not collection:
             raise CLIError(
                 code="MISSING_COLLECTION",
@@ -121,19 +115,11 @@ class TenantManager:
         ]
 
         if not tenants:
-            if json_output:
-                click.echo(
-                    json.dumps(
-                        {
-                            "status": "success",
-                            "tenants_created": 0,
-                            "message": f"No new tenants to create for collection '{col.name}'",
-                        }
-                    )
-                )
-            else:
-                click.echo(f"No new tenants to create for collection '{col.name}'")
-            return
+            return {
+                "status": "success",
+                "tenants_created": 0,
+                "message": f"No new tenants to create for collection '{col.name}'",
+            }
 
         # Create tenants (in batches if specified)
         if tenant_batch_size:
@@ -152,20 +138,11 @@ class TenantManager:
         )
 
         status_label = target_status.value
-        if json_output:
-            click.echo(
-                json.dumps(
-                    {
-                        "status": "success",
-                        "tenants_created": len(new_tenant_names),
-                        "message": f"{len(new_tenant_names)} tenants added with status '{status_label}' for collection '{col.name}'",
-                    }
-                )
-            )
-        else:
-            click.echo(
-                f"{len(new_tenant_names)} tenants added with status '{status_label}' for collection '{col.name}'"
-            )
+        return {
+            "status": "success",
+            "tenants_created": len(new_tenant_names),
+            "message": f"{len(new_tenant_names)} tenants added with status '{status_label}' for collection '{col.name}'",
+        }
 
     def _resolve_tenant_names_to_create(
         self,
@@ -239,9 +216,8 @@ class TenantManager:
         tenant_suffix: str = DeleteTenantsDefaults.tenant_suffix,
         number_tenants: int = DeleteTenantsDefaults.number_tenants,
         tenants_list: list | None = DeleteTenantsDefaults.tenants,
-        json_output: bool = False,
-    ) -> None:
-        """Delete tenants for a given collection in Weaviate."""
+    ) -> dict:
+        """Delete matching tenants and report the count after verifying removal."""
         if not collection:
             raise CLIError(
                 code="MISSING_COLLECTION",
@@ -271,10 +247,6 @@ class TenantManager:
                 deleting_tenants = col.tenants.get_by_names(tenants_list)
             else:
                 if tenant_suffix == "*":
-                    if not json_output:
-                        click.echo(
-                            f"Deleting {number_tenants} existing tenants from {col.name} (not taking into account the tenant suffix)"
-                        )
                     tenants_list_with_suffix = col.tenants.get()
                 else:
                     tenants_list_with_suffix = {
@@ -316,19 +288,11 @@ class TenantManager:
             f"Expected all {len(deleting_tenants)} tenants to be deleted, but {len(remaining)} still exist"
         )
 
-        if json_output:
-            click.echo(
-                json.dumps(
-                    {
-                        "status": "success",
-                        "tenants_deleted": len(deleting_tenants),
-                        "message": f"{len(deleting_tenants)} tenants deleted",
-                    },
-                    indent=2,
-                )
-            )
-        else:
-            click.echo(f"{len(deleting_tenants)} tenants deleted")
+        return {
+            "status": "success",
+            "tenants_deleted": len(deleting_tenants),
+            "message": f"{len(deleting_tenants)} tenants deleted",
+        }
 
     def get_tenants(
         self,
@@ -338,10 +302,8 @@ class TenantManager:
         state: str | None = None,
         prefix: str | None = None,
         limit: int | None = None,
-        verbose: bool = GetTenantsDefaults.verbose,
-        json_output: bool = False,
     ) -> dict:
-        """Retrieve tenants for a given collection in Weaviate."""
+        """Return displayed tenant rows, counts before limiting, and any missing requested names."""
         if not collection:
             raise CLIError(
                 code="MISSING_COLLECTION",
@@ -433,70 +395,29 @@ class TenantManager:
 
         truncated = len(displayed) < len(filtered)
 
-        if json_output:
-            tenants_data = [
-                {"name": name, "activity_status": tenant.activity_status.value}
-                for name, tenant in displayed.items()
-            ]
-            summary: dict = {
-                "total": len(filtered),
-                "active": counts[TenantActivityStatus.ACTIVE],
-                "inactive": counts[TenantActivityStatus.INACTIVE],
-                "offloaded": counts[TenantActivityStatus.OFFLOADED],
-                "offloading": counts[TenantActivityStatus.OFFLOADING],
-                "onloading": counts[TenantActivityStatus.ONLOADING],
-                "returned": len(displayed),
-                "truncated": truncated,
-            }
-            if has_filter:
-                summary["total_unfiltered"] = len(all_tenants)
-            payload: dict = {
-                "tenants": tenants_data,
-                "summary": summary,
-            }
-            if missing_names:
-                payload["missing"] = missing_names
-            click.echo(json.dumps(payload, indent=2, default=str))
-            return displayed
-
-        if verbose:
-            click.echo(f"{'Tenant Name':<30}{'Activity Status':<20}")
-            for name, tenant in displayed.items():
-                click.echo(f"{name:<30}{tenant.activity_status.value:<20}")
-            if truncated:
-                click.echo(
-                    f"Showing {len(displayed)} of {len(filtered)} matching tenant(s) (truncated by --limit)."
-                )
-        else:
-            click.echo(
-                f"{'Number Tenants':<18}{'Active':<12}{'Inactive':<12}"
-                f"{'Offloaded':<12}{'Offloading':<12}{'Onloading':<12}"
-            )
-            click.echo(
-                f"{len(filtered):<18}{counts[TenantActivityStatus.ACTIVE]:<12}"
-                f"{counts[TenantActivityStatus.INACTIVE]:<12}"
-                f"{counts[TenantActivityStatus.OFFLOADED]:<12}"
-                f"{counts[TenantActivityStatus.OFFLOADING]:<12}"
-                f"{counts[TenantActivityStatus.ONLOADING]:<12}"
-            )
-            if displayed:
-                max_preview = limit if limit is not None else 20
-                items = list(displayed.items())
-                preview_items = items[:max_preview]
-                preview = ", ".join(
-                    f"{name} ({t.activity_status.value})" for name, t in preview_items
-                )
-                remaining = len(filtered) - len(preview_items)
-                if remaining > 0:
-                    preview += (
-                        f", ... (+{remaining} more; use --verbose, --limit, or --json)"
-                    )
-                click.echo(f"Tenants: {preview}")
-
+        tenants_data = [
+            {"name": name, "activity_status": tenant.activity_status.value}
+            for name, tenant in displayed.items()
+        ]
+        summary: dict = {
+            "total": len(filtered),
+            "active": counts[TenantActivityStatus.ACTIVE],
+            "inactive": counts[TenantActivityStatus.INACTIVE],
+            "offloaded": counts[TenantActivityStatus.OFFLOADED],
+            "offloading": counts[TenantActivityStatus.OFFLOADING],
+            "onloading": counts[TenantActivityStatus.ONLOADING],
+            "returned": len(displayed),
+            "truncated": truncated,
+        }
+        if has_filter:
+            summary["total_unfiltered"] = len(all_tenants)
+        payload: dict = {
+            "tenants": tenants_data,
+            "summary": summary,
+        }
         if missing_names:
-            click.echo(f"Missing: {', '.join(missing_names)}")
-
-        return displayed
+            payload["missing"] = missing_names
+        return payload
 
     def update_tenants(
         self,
@@ -505,9 +426,8 @@ class TenantManager:
         number_tenants: int = UpdateTenantsDefaults.number_tenants,
         state: str = UpdateTenantsDefaults.state,
         tenants: list[str] | None = None,
-        json_output: bool = False,
-    ) -> None:
-        """Updates the activity status of tenants in a collection."""
+    ) -> dict:
+        """Update the requested tenants and report the count after verifying their activity status."""
         if not collection:
             raise CLIError(
                 code="MISSING_COLLECTION",
@@ -599,18 +519,8 @@ class TenantManager:
                     f"Tenant '{tenant.name}' has activity status '{tenant.activity_status.value}', but expected '{target_status.value}'"
                 )
         status_label = last_status.value
-        if json_output:
-            click.echo(
-                json.dumps(
-                    {
-                        "status": "success",
-                        "tenants_updated": len(tenants_list),
-                        "message": f"{len(tenants_list)} tenants updated with tenant status '{status_label}' for class '{col.name}'.",
-                    },
-                    indent=2,
-                )
-            )
-        else:
-            click.echo(
-                f"{len(tenants_list)} tenants updated with tenant status '{status_label}' for class '{col.name}'."
-            )
+        return {
+            "status": "success",
+            "tenants_updated": len(tenants_list),
+            "message": f"{len(tenants_list)} tenants updated with tenant status '{status_label}' for class '{col.name}'.",
+        }

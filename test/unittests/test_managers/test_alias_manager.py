@@ -211,81 +211,24 @@ def test_print_alias(alias_manager: AliasManager, capsys) -> None:
     assert captured.out == f"Alias: {alias_name} -> {collection_name}\n"
 
 
-# ---------------------------------------------------------------------------
-# delete_alias json_output
-# ---------------------------------------------------------------------------
-
-
-def test_delete_alias_success_text(
-    alias_manager: AliasManager, mock_client: MagicMock, capsys
-) -> None:
-    """Test delete_alias emits a text success message."""
-    alias_manager.delete_alias("my_alias", json_output=False)
-
-    mock_client.alias.delete.assert_called_once_with(alias_name="my_alias")
-    out = capsys.readouterr().out
-    assert "my_alias" in out
-    assert "deleted successfully" in out
-
-
-def test_delete_alias_success_json(
-    alias_manager: AliasManager, mock_client: MagicMock, capsys
-) -> None:
-    """Test delete_alias emits a JSON success message."""
-    alias_manager.delete_alias("my_alias", json_output=True)
-
-    out = capsys.readouterr().out
-    data = json.loads(out)
-    assert data["status"] == "success"
-    assert "my_alias" in data["message"]
-
-
-# ---------------------------------------------------------------------------
-# create_alias / update_alias json_output
-# ---------------------------------------------------------------------------
-
-
-def test_create_alias_json_output(
-    alias_manager: AliasManager, mock_client: MagicMock, capsys
-) -> None:
-    """Test create_alias emits JSON when json_output=True."""
-    alias_manager.create_alias("my_alias", "MyCollection", json_output=True)
-
-    out = capsys.readouterr().out
-    data = json.loads(out)
-    assert data["status"] == "success"
-    assert "my_alias" in data["message"]
-
-
-def test_create_alias_text_output(
-    alias_manager: AliasManager, mock_client: MagicMock, capsys
-) -> None:
-    """Test create_alias emits text when json_output=False."""
-    alias_manager.create_alias("my_alias", "MyCollection", json_output=False)
-
-    out = capsys.readouterr().out
-    assert "my_alias" in out
-    assert "created successfully" in out
-
-
-def test_update_alias_json_output(
-    alias_manager: AliasManager, mock_client: MagicMock, capsys
-) -> None:
-    """Test update_alias emits JSON when json_output=True."""
-    alias_manager.update_alias("my_alias", "NewCollection", json_output=True)
-
-    out = capsys.readouterr().out
-    data = json.loads(out)
-    assert data["status"] == "success"
-    assert "my_alias" in data["message"]
-
-
-def test_update_alias_text_output(
-    alias_manager: AliasManager, mock_client: MagicMock, capsys
-) -> None:
-    """Test update_alias emits text when json_output=False."""
-    alias_manager.update_alias("my_alias", "NewCollection", json_output=False)
-
-    out = capsys.readouterr().out
-    assert "my_alias" in out
-    assert "updated successfully" in out
+@pytest.mark.parametrize("mode", ["--json", "--no-json"])
+@pytest.mark.parametrize(
+    "args,message",
+    [
+        (
+            "alias create live Books",
+            "Alias 'live' to collection 'Books' created successfully.",
+        ),
+        (
+            "alias update live Books",
+            "Alias 'live' to collection 'Books' updated successfully.",
+        ),
+        ("alias delete live", "Alias 'live' deleted successfully."),
+    ],
+)
+def test_alias_mutation_output(cli_stdout, mode, args, message):
+    stdout = cli_stdout(MagicMock(), f"{mode} {args}")
+    if mode == "--json":
+        assert json.loads(stdout)["data"] == {"status": "success", "message": message}
+    else:
+        assert stdout == message + "\n"

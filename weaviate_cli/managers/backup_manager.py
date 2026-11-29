@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import json
 from typing import Any, Literal
 
-import click
 import semver
-from prettytable import PrettyTable
 from weaviate.backup.backup import (
     BackupCompressionLevel,
     BackupConfigCreate,
@@ -128,8 +125,8 @@ class BackupManager:
         self,
         backend: str = GetBackupDefaults.backend,
         sort_asc: bool | None = None,
-        json_output: bool = False,
-    ) -> list[dict[str, Any]]:
+    ) -> dict[str, Any]:
+        """Return backup rows and their total for one backend."""
         storage = BackupStorage(backend.lower())
         raw_backups = self.client.backup.list_backups(
             backend=storage,
@@ -151,45 +148,7 @@ class BackupManager:
                 row["incremental_base_backup_id"] = inc_base
             rows.append(row)
 
-        if json_output:
-            click.echo(
-                json.dumps(
-                    {"backend": storage.value, "backups": rows, "total": len(rows)},
-                    indent=2,
-                    default=str,
-                )
-            )
-        else:
-            if not rows:
-                click.echo(f"No backups found on backend '{storage.value}'.")
-            else:
-                table = PrettyTable()
-                table.field_names = [
-                    "Backup ID",
-                    "Status",
-                    "Collections",
-                    "Started At",
-                    "Size (GB)",
-                ]
-                table.align = "l"
-                for row in rows:
-                    cols_str = (
-                        ", ".join(row["collections"]) if row["collections"] else "-"
-                    )
-                    table.add_row(
-                        [
-                            row["backup_id"],
-                            row["status"],
-                            cols_str,
-                            row["started_at"] or "-",
-                            f"{row['size_gb']:.4f}"
-                            if isinstance(row["size_gb"], (int, float))
-                            else "-",
-                        ]
-                    )
-                click.echo(table)
-                click.echo(f"Total: {len(rows)} backup(s)")
-        return rows
+        return {"backend": storage.value, "backups": rows, "total": len(rows)}
 
     def create_backup(
         self,
@@ -204,7 +163,6 @@ class BackupManager:
         path: str | None = CreateBackupDefaults.path,
         include_roles: str | None = CreateBackupDefaults.include_roles,
         include_users: str | None = CreateBackupDefaults.include_users,
-        json_output: bool = False,
         incremental_base_backup_id: (
             str | None
         ) = CreateBackupDefaults.incremental_base_backup_id,
@@ -266,19 +224,6 @@ class BackupManager:
                 f"Backup '{backup_id}' failed with status '{result.status.value}'"
             )
 
-        if json_output:
-            click.echo(
-                json.dumps(
-                    {
-                        "status": "success",
-                        "message": f"Backup '{backup_id}' created successfully in Weaviate.",
-                    },
-                    indent=2,
-                )
-            )
-        else:
-            click.echo(f"Backup '{backup_id}' created successfully in Weaviate.")
-
     def restore_backup(
         self,
         backup_id: str | None = RestoreBackupDefaults.backup_id,
@@ -292,7 +237,6 @@ class BackupManager:
         cpu_for_restore: int | None = RestoreBackupDefaults.cpu_for_restore,
         bucket: str | None = RestoreBackupDefaults.bucket,
         path: str | None = RestoreBackupDefaults.path,
-        json_output: bool = False,
     ) -> None:
         if not backup_id:
             raise CLIError(
@@ -331,19 +275,6 @@ class BackupManager:
                 f"Backup '{backup_id}' failed with status '{result.status.value}'"
             )
 
-        if json_output:
-            click.echo(
-                json.dumps(
-                    {
-                        "status": "success",
-                        "message": f"Backup '{backup_id}' restored successfully in Weaviate.",
-                    },
-                    indent=2,
-                )
-            )
-        else:
-            click.echo(f"Backup '{backup_id}' restored successfully in Weaviate.")
-
     def get_backup(
         self,
         backend: str = GetBackupDefaults.backend,
@@ -351,8 +282,8 @@ class BackupManager:
         restore: bool = GetBackupDefaults.restore,
         bucket: str | None = None,
         path: str | None = None,
-        json_output: bool = False,
-    ) -> None:
+    ) -> dict[str, str | list[str]]:
+        """Return backup or restore status, including collection names when available."""
         if backup_id is None:
             if restore:
                 raise ValueError("A backup ID is required for restore status.")
@@ -372,21 +303,14 @@ class BackupManager:
             status_kwargs["backup_location"] = backup_location
         backup = get_status(**status_kwargs)
         status_val = str(getattr(backup.status, "value", backup.status))
-        if json_output:
-            data: dict[str, str | list[str]] = {
-                "backup_id": backup.backup_id,
-                "path": backup.path,
-                "status": status_val,
-            }
-            if isinstance(backup, BackupReturn):
-                data["collections"] = backup.collections
-            click.echo(json.dumps(data, indent=2, default=str))
-        else:
-            click.echo(f"Backup ID: {backup.backup_id}")
-            click.echo(f"Backup Path: {backup.path}")
-            click.echo(f"Backup Status: {status_val}")
-            if isinstance(backup, BackupReturn):
-                click.echo(f"Collections: {backup.collections}")
+        data: dict[str, str | list[str]] = {
+            "backup_id": backup.backup_id,
+            "path": backup.path,
+            "status": status_val,
+        }
+        if isinstance(backup, BackupReturn):
+            data["collections"] = backup.collections
+        return data
 
     def cancel_backup(
         self,
@@ -395,7 +319,6 @@ class BackupManager:
         restore: bool = CancelBackupDefaults.restore,
         bucket: str | None = CancelBackupDefaults.bucket,
         path: str | None = CancelBackupDefaults.path,
-        json_output: bool = False,
     ) -> None:
         if not backup_id:
             raise CLIError(
@@ -414,35 +337,20 @@ class BackupManager:
         if backup_location is not None:
             cancel_kwargs["backup_location"] = backup_location
 
-        action_label = "Backup restore" if restore else "Backup"
         if self.client.backup.cancel(**cancel_kwargs):
-            if json_output:
-                click.echo(
-                    json.dumps(
-                        {
-                            "status": "success",
-                            "message": f"{action_label} '{backup_id}' cancelled successfully in Weaviate.",
-                        },
-                        indent=2,
-                    )
-                )
-            else:
-                click.echo(
-                    f"{action_label} '{backup_id}' cancelled successfully in Weaviate."
-                )
-        else:
-            status_fn = (
-                self.client.backup.get_restore_status
-                if restore
-                else self.client.backup.get_create_status
-            )
-            status_kwargs: dict[str, Any] = {"backend": storage, "backup_id": backup_id}
-            if backup_location is not None:
-                status_kwargs["backup_location"] = backup_location
-            backup_status = status_fn(**status_kwargs)
-            status_val = str(
-                getattr(backup_status.status, "value", backup_status.status)
-            )
-            raise Exception(
-                f"Error: {action_label} '{backup_id}' could not be cancelled in Weaviate. Current status: {status_val}"
-            )
+            return
+
+        status_fn = (
+            self.client.backup.get_restore_status
+            if restore
+            else self.client.backup.get_create_status
+        )
+        status_kwargs: dict[str, Any] = {"backend": storage, "backup_id": backup_id}
+        if backup_location is not None:
+            status_kwargs["backup_location"] = backup_location
+        backup_status = status_fn(**status_kwargs)
+        status_val = str(getattr(backup_status.status, "value", backup_status.status))
+        action_label = "Backup restore" if restore else "Backup"
+        raise Exception(
+            f"Error: {action_label} '{backup_id}' could not be cancelled in Weaviate. Current status: {status_val}"
+        )

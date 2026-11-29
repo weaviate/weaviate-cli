@@ -124,39 +124,34 @@ def test_cancel_export_unknown_backend_raises(
 # ---------------------------------------------------------------------------
 
 
-def test_create_export_text_output(export_manager: ExportManager, capsys) -> None:
+def test_create_export_text_output(
+    mock_client_with_export: MagicMock, cli_stdout
+) -> None:
     """create_export emits text success message."""
-    export_manager.create_export(
-        export_id="my-export",
-        backend="filesystem",
-        file_format="parquet",
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_export,
+        "--no-json export create my-export --backend filesystem --file-format parquet",
     )
 
-    out = capsys.readouterr().out
-    assert "my-export" in out
-    assert "created successfully" in out
+    assert "my-export" in stdout
+    assert "created successfully" in stdout
 
 
 def test_create_export_json_output(
-    export_manager: ExportManager,
     mock_client_with_export: MagicMock,
-    capsys,
+    cli_stdout,
 ) -> None:
     """create_export with json_output=True emits JSON reflecting the actual export status."""
     mock_client_with_export.export.create.return_value.export_id = "my-export"
     mock_client_with_export.export.create.return_value.status = MagicMock(
         value="STARTED"
     )
-    export_manager.create_export(
-        export_id="my-export",
-        backend="filesystem",
-        file_format="parquet",
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_export,
+        "--json export create my-export --backend filesystem --file-format parquet",
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert data["status"] == "STARTED"
     assert data["export_id"] == "my-export"
     assert data["collections"] == ["Movies", "Books"]
@@ -290,35 +285,30 @@ def test_create_export_without_wait_does_not_raise_on_started(
 # ---------------------------------------------------------------------------
 
 
-def test_get_export_status_text_output(export_manager: ExportManager, capsys) -> None:
+def test_get_export_status_text_output(
+    mock_client_with_export: MagicMock, cli_stdout
+) -> None:
     """get_export_status emits text output."""
-    export_manager.get_export_status(
-        export_id="my-export",
-        backend="filesystem",
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_export, "--no-json export get my-export --backend filesystem"
     )
 
-    out = capsys.readouterr().out
-    assert "test-export" in out
-    assert "SUCCESS" in out
-    assert "1234" in out
+    assert "test-export" in stdout
+    assert "SUCCESS" in stdout
+    assert "1234" in stdout
 
 
 def test_get_export_status_json_output(
-    export_manager: ExportManager,
     mock_client_with_export: MagicMock,
-    capsys,
+    cli_stdout,
 ) -> None:
     """get_export_status with json_output=True emits JSON."""
     mock_client_with_export.export.get_status.return_value.export_id = "my-export"
-    export_manager.get_export_status(
-        export_id="my-export",
-        backend="filesystem",
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_export, "--json export get my-export --backend filesystem"
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert data["export_id"] == "my-export"
     assert data["status"] == "SUCCESS"
     assert data["took_in_ms"] == 1234
@@ -341,7 +331,7 @@ def test_get_export_status_passes_correct_args(
 
 
 def test_get_export_status_with_shard_status_json(
-    export_manager: ExportManager, mock_client_with_export: MagicMock, capsys
+    mock_client_with_export: MagicMock, cli_stdout
 ) -> None:
     """get_export_status includes shard_status in JSON output when present."""
     mock_shard_progress = MagicMock()
@@ -353,35 +343,29 @@ def test_get_export_status_with_shard_status_json(
     mock_status = mock_client_with_export.export.get_status.return_value
     mock_status.shard_status = {"Movies": {"shard1": mock_shard_progress}}
 
-    export_manager.get_export_status(
-        export_id="my-export",
-        backend="filesystem",
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_export, "--json export get my-export --backend filesystem"
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert "shard_status" in data
     assert data["shard_status"]["Movies"]["shard1"]["status"] == "SUCCESS"
     assert data["shard_status"]["Movies"]["shard1"]["objects_exported"] == 500
 
 
 def test_get_export_status_with_error_json(
-    export_manager: ExportManager, mock_client_with_export: MagicMock, capsys
+    mock_client_with_export: MagicMock, cli_stdout
 ) -> None:
     """get_export_status includes error in JSON output when present."""
     mock_status = mock_client_with_export.export.get_status.return_value
     mock_status.status = MagicMock(value="FAILED")
     mock_status.error = "Something went wrong"
 
-    export_manager.get_export_status(
-        export_id="my-export",
-        backend="filesystem",
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_export, "--json export get my-export --backend filesystem"
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert data["status"] == "FAILED"
     assert data["error"] == "Something went wrong"
 
@@ -392,32 +376,27 @@ def test_get_export_status_with_error_json(
 
 
 def test_cancel_export_success_text_output(
-    export_manager: ExportManager, capsys
+    mock_client_with_export: MagicMock, cli_stdout
 ) -> None:
     """cancel_export when successful emits text success message."""
-    export_manager.cancel_export(
-        export_id="my-export",
-        backend="filesystem",
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_export,
+        "--no-json export cancel my-export --backend filesystem",
     )
 
-    out = capsys.readouterr().out
-    assert "my-export" in out
-    assert "canceled successfully" in out
+    assert "my-export" in stdout
+    assert "canceled successfully" in stdout
 
 
 def test_cancel_export_success_json_output(
-    export_manager: ExportManager, capsys
+    mock_client_with_export: MagicMock, cli_stdout
 ) -> None:
     """cancel_export when successful and json_output=True emits JSON."""
-    export_manager.cancel_export(
-        export_id="my-export",
-        backend="filesystem",
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_export, "--json export cancel my-export --backend filesystem"
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert data["status"] == "success"
     assert "my-export" in data["message"]
 

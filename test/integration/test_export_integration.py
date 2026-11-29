@@ -1,5 +1,3 @@
-import json
-
 import click
 import pytest
 import weaviate
@@ -47,51 +45,39 @@ def setup_collection(collection_manager):
             collection_manager.delete_collection(collection=EXPORT_COLLECTION)
 
 
-def test_create_export_and_get_status(
-    export_manager: ExportManager, setup_collection, capsys
-):
+def test_create_export_and_get_status(export_manager: ExportManager, setup_collection):
     """Test creating an export and getting its status."""
-    export_manager.create_export(
+    created = export_manager.create_export(
         export_id="integration-test-export",
         backend="s3",
         file_format="parquet",
         include=EXPORT_COLLECTION,
         wait=True,
-        json_output=False,
     )
 
-    out = capsys.readouterr().out
-    assert "integration-test-export" in out
-    assert "created successfully" in out
+    assert created["export_id"] == "integration-test-export"
+    assert created["status"] == "SUCCESS"
 
-    export_manager.get_export_status(
+    data = export_manager.get_export_status(
         export_id="integration-test-export",
         backend="s3",
-        json_output=True,
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
     assert data["export_id"] == "integration-test-export"
     assert data["status"] == "SUCCESS"
     assert EXPORT_COLLECTION in data["collections"]
     assert "shard_status" in data
 
 
-def test_create_export_json_output(
-    export_manager: ExportManager, setup_collection, capsys
-):
+def test_create_export_json_output(export_manager: ExportManager, setup_collection):
     """Test creating an export with JSON output."""
-    export_manager.create_export(
+    data = export_manager.create_export(
         export_id="integration-json-export",
         backend="s3",
         file_format="parquet",
         wait=True,
-        json_output=True,
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
     assert data["status"] == "SUCCESS"
     assert data["export_id"] == "integration-json-export"
 
@@ -100,7 +86,6 @@ def test_create_export_with_exclude(
     export_manager: ExportManager,
     collection_manager: CollectionManager,
     setup_collection,
-    capsys,
 ):
     """Test creating an export with exclude filter.
 
@@ -120,19 +105,15 @@ def test_create_export_with_exclude(
         collection_manager.client.collections.get(second_collection).data.insert_many(
             [{"title": f"Excluded {i}"} for i in range(10)]
         )
-        capsys.readouterr()  # Clear setup output
 
-        export_manager.create_export(
+        data = export_manager.create_export(
             export_id="integration-exclude-export",
             backend="s3",
             file_format="parquet",
             exclude=second_collection,
             wait=True,
-            json_output=True,
         )
 
-        out = capsys.readouterr().out
-        data = json.loads(out)
         assert data["status"] == "SUCCESS"
         assert second_collection not in data.get("collections", [])
         assert EXPORT_COLLECTION in data.get("collections", [])
@@ -157,7 +138,7 @@ def test_create_export_include_and_exclude_raises(
     assert "exclude" in str(exc_info.value).lower()
 
 
-def test_cancel_export(export_manager: ExportManager, setup_collection, capsys):
+def test_cancel_export(export_manager: ExportManager, setup_collection):
     """Test canceling an export."""
     # Create export without waiting
     export_manager.create_export(
@@ -166,7 +147,6 @@ def test_cancel_export(export_manager: ExportManager, setup_collection, capsys):
         file_format="parquet",
         wait=False,
     )
-    capsys.readouterr()  # Clear output
 
     # Try to cancel — may succeed or fail depending on timing. Only tolerate
     # the specific "could not be canceled" path (export already finished);
@@ -175,12 +155,7 @@ def test_cancel_export(export_manager: ExportManager, setup_collection, capsys):
         export_manager.cancel_export(
             export_id="integration-cancel-export",
             backend="s3",
-            json_output=True,
         )
     except click.ClickException as e:
         assert "could not be canceled" in str(e)
         return
-
-    out = capsys.readouterr().out
-    data = json.loads(out)
-    assert data["status"] == "success"

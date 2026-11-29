@@ -13,8 +13,8 @@ from weaviate_cli.identifiers import ROLE
 from weaviate_cli.runtime import (
     DEFAULT_CONTEXT_SETTINGS,
     AXGroup,
-    RuntimeContext,
     emit_success,
+    emit_success_message,
     get_runtime,
     handle_command_error,
     require_confirmation,
@@ -24,15 +24,6 @@ from weaviate_cli.utils import get_client_from_context
 if TYPE_CHECKING:
     from weaviate import WeaviateClient
     from weaviate.rbac.models import Role
-
-
-def _emit_role_success(runtime: RuntimeContext, command: str, message: str) -> None:
-    emit_success(
-        runtime,
-        {"status": "success", "message": message},
-        command=command,
-        text_renderer=lambda: click.echo(message),
-    )
 
 
 @click.group("role", cls=AXGroup)
@@ -81,7 +72,7 @@ def create_role_cli(
     try:
         client = get_client_from_context(ctx)
         RoleManager(client).create_role(role_name=role_name, permissions=permission)
-        _emit_role_success(
+        emit_success_message(
             runtime, command, f"Role '{role_name}' created successfully in Weaviate."
         )
     except Exception as exc:
@@ -249,7 +240,7 @@ def delete_role_cli(
     try:
         client = get_client_from_context(ctx)
         RoleManager(client).delete_role(role_name=role_name)
-        _emit_role_success(
+        emit_success_message(
             runtime, command, f"Role '{role_name}' deleted successfully."
         )
     except Exception as exc:
@@ -456,7 +447,7 @@ def add_permission_cli(
     try:
         client = get_client_from_context(ctx)
         RoleManager(client).add_permission(permission=permission, role_name=role_name)
-        _emit_role_success(
+        emit_success_message(
             runtime, command, f"Permission(s) added to role '{role_name}' successfully."
         )
     except Exception as exc:
@@ -499,7 +490,7 @@ def revoke_permission_cli(
         RoleManager(client).revoke_permission(
             permission=permission, role_name=role_name
         )
-        _emit_role_success(
+        emit_success_message(
             runtime,
             command,
             f"Permission(s) revoked from role '{role_name}' successfully.",

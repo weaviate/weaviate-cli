@@ -263,30 +263,26 @@ def test_get_collection_shards_nonexistent_collection(
 
 
 def test_node_list_surfaces_queue_length_compressed_and_shard_filter(
-    mock_client, populated_cluster_nodes, capsys
+    mock_client, populated_cluster_nodes
 ):
-    import json
-
     populated_cluster_nodes[0].shards[0].vector_queue_length = 42
     populated_cluster_nodes[0].shards[0].compressed = True
     populated_cluster_nodes[1].shards[0].vector_queue_length = 8
     mock_client.cluster.nodes.return_value = populated_cluster_nodes
 
     node_manager = NodeManager(mock_client)
-    node_manager.get_nodes(shard="LqOOCO4oujNl", json_output=True)
+    payload = node_manager.get_nodes(shard="LqOOCO4oujNl")
 
     mock_client.cluster.nodes.assert_called_once_with(
         output="verbose", collection=None, shard="LqOOCO4oujNl"
     )
-    payload = json.loads(capsys.readouterr().out)
     assert len(payload["shards"]) == 1
     assert payload["shards"][0]["name"] == "LqOOCO4oujNl"
     assert payload["shards"][0]["vector_queue_length"] == 50
     assert payload["shards"][0]["compressed"] is True
 
 
-def test_get_cluster_statistics_json_and_text(mock_client, capsys):
-    import json
+def test_get_cluster_statistics_json_and_text(mock_client, cli_stdout):
     from types import SimpleNamespace
 
     mock_client.cluster.statistics.return_value = SimpleNamespace(
@@ -329,16 +325,13 @@ def test_get_cluster_statistics_json_and_text(mock_client, capsys):
     )
 
     node_manager = NodeManager(mock_client)
-    res = node_manager.get_cluster_statistics(json_output=True)
+    res = node_manager.get_cluster_statistics()
     assert res["synchronized"] is True
     assert res["nodes"][0]["raft"]["state"] == "Leader"
     assert res["nodes"][0]["raft"]["latest_configuration"][0]["suffrage"] == "Voter"
-    out_json = json.loads(capsys.readouterr().out)
-    assert out_json["synchronized"] is True
-    assert out_json["nodes"][0]["raft"]["applied_index"] == 120
+    assert res["nodes"][0]["raft"]["applied_index"] == 120
 
-    node_manager.get_cluster_statistics(json_output=False)
-    out_text = capsys.readouterr().out
+    out_text = cli_stdout(mock_client, "--no-json node stats")
     assert "Cluster Synchronized: True" in out_text
     assert "Leader" in out_text
     assert "120/120" in out_text

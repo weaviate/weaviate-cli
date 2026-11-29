@@ -109,38 +109,30 @@ def test_create_backup_exclude_collection_not_found(
 
 
 def test_create_backup_no_wait_text_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     create_backup without wait emits text success message and does not check result status.
     """
-    backup_manager.create_backup(
-        backup_id="my-backup",
-        backend="s3",
-        wait=False,
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--no-json backup create my-backup --backend s3"
     )
 
-    out = capsys.readouterr().out
-    assert "my-backup" in out
-    assert "created successfully" in out
+    assert "my-backup" in stdout
+    assert "created successfully" in stdout
 
 
 def test_create_backup_no_wait_json_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     create_backup without wait and json_output=True emits JSON with status=success.
     """
-    backup_manager.create_backup(
-        backup_id="my-backup",
-        backend="s3",
-        wait=False,
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--json backup create my-backup --backend s3"
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert data["status"] == "success"
     assert "my-backup" in data["message"]
 
@@ -151,7 +143,7 @@ def test_create_backup_no_wait_json_output(
 
 
 def test_create_backup_with_wait_success(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     create_backup with wait=True and result.status.value == "SUCCESS" emits success message.
@@ -160,16 +152,12 @@ def test_create_backup_with_wait_success(
         status=MagicMock(value="SUCCESS")
     )
 
-    backup_manager.create_backup(
-        backup_id="my-backup",
-        backend="s3",
-        wait=True,
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--no-json backup create my-backup --backend s3 --wait"
     )
 
-    out = capsys.readouterr().out
-    assert "my-backup" in out
-    assert "created successfully" in out
+    assert "my-backup" in stdout
+    assert "created successfully" in stdout
 
 
 def test_create_backup_with_wait_non_success_raises(
@@ -257,38 +245,30 @@ def test_create_backup_passes_none_collections_when_not_specified(
 
 
 def test_restore_backup_no_wait_text_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     restore_backup without wait emits text success message.
     """
-    backup_manager.restore_backup(
-        backup_id="my-backup",
-        backend="s3",
-        wait=False,
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--no-json backup restore my-backup --backend s3 --yes"
     )
 
-    out = capsys.readouterr().out
-    assert "my-backup" in out
-    assert "restored successfully" in out
+    assert "my-backup" in stdout
+    assert "restored successfully" in stdout
 
 
 def test_restore_backup_no_wait_json_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     restore_backup without wait and json_output=True emits JSON with status=success.
     """
-    backup_manager.restore_backup(
-        backup_id="my-backup",
-        backend="s3",
-        wait=False,
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--json backup restore my-backup --backend s3 --yes"
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert data["status"] == "success"
     assert "my-backup" in data["message"]
 
@@ -299,7 +279,7 @@ def test_restore_backup_no_wait_json_output(
 
 
 def test_restore_backup_with_wait_success(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     restore_backup with wait=True and SUCCESS status emits success message.
@@ -308,16 +288,13 @@ def test_restore_backup_with_wait_success(
         status=MagicMock(value="SUCCESS")
     )
 
-    backup_manager.restore_backup(
-        backup_id="my-backup",
-        backend="s3",
-        wait=True,
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_backup,
+        "--no-json backup restore my-backup --backend s3 --wait --yes",
     )
 
-    out = capsys.readouterr().out
-    assert "my-backup" in out
-    assert "restored successfully" in out
+    assert "my-backup" in stdout
+    assert "restored successfully" in stdout
 
 
 def test_restore_backup_with_wait_non_success_raises(
@@ -360,7 +337,7 @@ def _make_backup_status_mock(
 
 
 def test_get_backup_restore_true_text_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     get_backup with restore=True calls get_restore_status and prints text output.
@@ -368,25 +345,21 @@ def test_get_backup_restore_true_text_output(
     mock_status = _make_backup_status_mock()
     mock_client_with_backup.backup.get_restore_status.return_value = mock_status
 
-    backup_manager.get_backup(
-        backend="s3",
-        backup_id="my-backup",
-        restore=True,
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--no-json backup get my-backup --backend s3 --restore"
     )
 
     mock_client_with_backup.backup.get_restore_status.assert_called_once_with(
         backup_id="my-backup",
         backend="s3",
     )
-    out = capsys.readouterr().out
-    assert "my-backup" in out
-    assert "/backups/my-backup" in out
-    assert "SUCCESS" in out
+    assert "my-backup" in stdout
+    assert "/backups/my-backup" in stdout
+    assert "SUCCESS" in stdout
 
 
 def test_get_backup_restore_true_json_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     get_backup with restore=True and json_output=True emits JSON.
@@ -394,15 +367,11 @@ def test_get_backup_restore_true_json_output(
     mock_status = _make_backup_status_mock()
     mock_client_with_backup.backup.get_restore_status.return_value = mock_status
 
-    backup_manager.get_backup(
-        backend="s3",
-        backup_id="my-backup",
-        restore=True,
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--json backup get my-backup --backend s3 --restore"
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert data["backup_id"] == "my-backup"
     assert data["path"] == "/backups/my-backup"
     assert "SUCCESS" in data["status"]
@@ -432,7 +401,7 @@ def test_get_backup_restore_true_does_not_call_get_create_status(
 
 
 def test_get_backup_restore_false_with_id_text_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     get_backup with restore=False and a backup_id calls get_create_status and prints text.
@@ -440,25 +409,21 @@ def test_get_backup_restore_false_with_id_text_output(
     mock_status = _make_backup_status_mock()
     mock_client_with_backup.backup.get_create_status.return_value = mock_status
 
-    backup_manager.get_backup(
-        backend="s3",
-        backup_id="my-backup",
-        restore=False,
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--no-json backup get my-backup --backend s3"
     )
 
     mock_client_with_backup.backup.get_create_status.assert_called_once_with(
         backup_id="my-backup",
         backend="s3",
     )
-    out = capsys.readouterr().out
-    assert "my-backup" in out
-    assert "/backups/my-backup" in out
-    assert "SUCCESS" in out
+    assert "my-backup" in stdout
+    assert "/backups/my-backup" in stdout
+    assert "SUCCESS" in stdout
 
 
 def test_get_backup_restore_false_with_id_json_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     get_backup with restore=False and a backup_id and json_output=True emits JSON.
@@ -466,15 +431,11 @@ def test_get_backup_restore_false_with_id_json_output(
     mock_status = _make_backup_status_mock()
     mock_client_with_backup.backup.get_create_status.return_value = mock_status
 
-    backup_manager.get_backup(
-        backend="s3",
-        backup_id="my-backup",
-        restore=False,
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--json backup get my-backup --backend s3"
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert data["backup_id"] == "my-backup"
     assert data["path"] == "/backups/my-backup"
     assert "SUCCESS" in data["status"]
@@ -520,44 +481,38 @@ def test_get_backup_restore_false_no_backup_id_raises(
 
 
 def test_cancel_backup_returns_true_text_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     cancel_backup when client.backup.cancel() returns True emits text success message.
     """
     mock_client_with_backup.backup.cancel.return_value = True
 
-    backup_manager.cancel_backup(
-        backend="s3",
-        backup_id="my-backup",
-        json_output=False,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--no-json backup cancel my-backup --backend s3"
     )
 
     mock_client_with_backup.backup.cancel.assert_called_once_with(
         backend="s3",
         backup_id="my-backup",
     )
-    out = capsys.readouterr().out
-    assert "my-backup" in out
-    assert "cancelled successfully" in out
+    assert "my-backup" in stdout
+    assert "cancelled successfully" in stdout
 
 
 def test_cancel_backup_returns_true_json_output(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     """
     cancel_backup when client.backup.cancel() returns True and json_output=True emits JSON.
     """
     mock_client_with_backup.backup.cancel.return_value = True
 
-    backup_manager.cancel_backup(
-        backend="s3",
-        backup_id="my-backup",
-        json_output=True,
+    stdout = cli_stdout(
+        mock_client_with_backup, "--json backup cancel my-backup --backend s3"
     )
 
-    out = capsys.readouterr().out
-    data = json.loads(out)
+    data = json.loads(stdout)["data"]
     assert data["status"] == "success"
     assert "my-backup" in data["message"]
 
@@ -589,7 +544,7 @@ def test_cancel_backup_returns_false_raises(
 
 
 def test_list_backups_json_and_text(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     from types import SimpleNamespace
 
@@ -605,9 +560,10 @@ def test_list_backups_json_and_text(
         )
     ]
 
-    rows = backup_manager.list_backups(backend="azure", sort_asc=True, json_output=True)
-    assert len(rows) == 1
-    out = json.loads(capsys.readouterr().out)
+    stdout = cli_stdout(
+        mock_client_with_backup, "--json backup list --backend azure --sort-asc"
+    )
+    out = json.loads(stdout)["data"]
     assert out["backend"] == "azure"
     assert out["total"] == 1
     assert out["backups"][0]["backup_id"] == "bk-1"
@@ -615,8 +571,10 @@ def test_list_backups_json_and_text(
     assert out["backups"][0]["size_gb"] == 0.125
     mock_client_with_backup.backup.list_backups.assert_called_once()
 
-    backup_manager.list_backups(backend="azure", json_output=False)
-    text = capsys.readouterr().out
+    stdout = cli_stdout(
+        mock_client_with_backup, "--no-json backup list --backend azure"
+    )
+    text = stdout
     assert "bk-1" in text
     assert "Total: 1 backup(s)" in text
 
@@ -664,15 +622,15 @@ def test_restore_backup_rbac_cpu_and_location(
 
 
 def test_cancel_backup_restore_operation(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     mock_client_with_backup.backup.cancel.return_value = True
-    backup_manager.cancel_backup(
-        backend="azure", backup_id="bk-1", restore=True, json_output=True
+    stdout = cli_stdout(
+        mock_client_with_backup, "--json backup cancel bk-1 --backend azure --restore"
     )
     kwargs = mock_client_with_backup.backup.cancel.call_args.kwargs
     assert kwargs["operation"] == "restore"
-    data = json.loads(capsys.readouterr().out)
+    data = json.loads(stdout)["data"]
     assert "Backup restore" in data["message"]
 
 
@@ -694,7 +652,7 @@ def test_backup_location_validation(backup_manager: BackupManager) -> None:
 
 
 def test_get_backup_unwraps_status_enum_value(
-    backup_manager: BackupManager, mock_client_with_backup: MagicMock, capsys
+    mock_client_with_backup: MagicMock, cli_stdout
 ) -> None:
     from weaviate.backup.backup import BackupStatus
 
@@ -704,15 +662,15 @@ def test_get_backup_unwraps_status_enum_value(
     mock_backup_obj.status = BackupStatus.SUCCESS
     mock_client_with_backup.backup.get_create_status.return_value = mock_backup_obj
 
-    backup_manager.get_backup(
-        backend="filesystem", backup_id="bk-enum", json_output=True
+    stdout = cli_stdout(
+        mock_client_with_backup, "--json backup get bk-enum --backend filesystem"
     )
-    payload = json.loads(capsys.readouterr().out)
+    payload = json.loads(stdout)["data"]
     assert payload["status"] == "SUCCESS"
 
-    backup_manager.get_backup(
-        backend="filesystem", backup_id="bk-enum", json_output=False
+    stdout = cli_stdout(
+        mock_client_with_backup, "--no-json backup get bk-enum --backend filesystem"
     )
-    text = capsys.readouterr().out
+    text = stdout
     assert "Backup Status: SUCCESS" in text
     assert "BackupStatus." not in text
