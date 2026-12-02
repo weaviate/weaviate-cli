@@ -1473,6 +1473,44 @@ def test_update_collection_add_vector_json_output(
     assert payload["added_vector"] == "revived"
 
 
+def test_update_collection_add_vector_rejects_existing_name(
+    mock_client, mock_wvc_object_ttl
+):
+    """--add_vector on an existing vector fails before anything is changed."""
+    mock_collection = _drop_ready_collection(mock_client)
+
+    manager = CollectionManager(mock_client)
+    with pytest.raises(Exception) as exc_info:
+        manager.update_collection(
+            collection="TestCollection",
+            add_vector="title_vector",
+        )
+
+    assert "already exists" in str(exc_info.value)
+    mock_collection.config.update.assert_not_called()
+    mock_collection.config.add_vector.assert_not_called()
+
+
+def test_update_collection_add_vector_rejects_pending_drop(
+    mock_client, mock_wvc_object_ttl
+):
+    """--add_vector on a vector whose drop is still pending fails before anything is changed."""
+    mock_collection = _drop_ready_collection(
+        mock_client, vector_config={"title_vector": _named_vector(None)}
+    )
+
+    manager = CollectionManager(mock_client)
+    with pytest.raises(Exception) as exc_info:
+        manager.update_collection(
+            collection="TestCollection",
+            add_vector="title_vector",
+        )
+
+    assert "pending cleanup" in str(exc_info.value)
+    mock_collection.config.update.assert_not_called()
+    mock_collection.config.add_vector.assert_not_called()
+
+
 def test_update_collection_add_vector_rejects_drop_combo(mock_client):
     """--add_vector and --drop_vector_index are mutually exclusive."""
     mock_collections = MagicMock()

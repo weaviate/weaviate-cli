@@ -905,6 +905,23 @@ class CollectionManager:
             drop_already_marked = self.__check_drop_target(
                 current_config, collection, drop_vector_index
             )
+        # config.add_vector() overwrites an existing entry, and the server accepts
+        # that as a config update when the index type and vectorizer are unchanged,
+        # so no fresh index would be created.
+        if add_vector is not None and add_vector in (
+            current_config.vector_config or {}
+        ):
+            existing = current_config.vector_config[add_vector]
+            if vector_index_dropped(existing.vector_index_config):
+                raise Exception(
+                    f"Named vector '{add_vector}' in collection '{collection}' has a "
+                    "dropped index pending cleanup. Wait until it disappears from the "
+                    "schema (see get collection), then add it again."
+                )
+            raise Exception(
+                f"Named vector '{add_vector}' already exists in collection "
+                f"'{collection}'. --add_vector only adds new named vectors."
+            )
         rf = (
             replication_factor
             if replication_factor is not None

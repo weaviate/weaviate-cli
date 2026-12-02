@@ -733,8 +733,15 @@ class DataManager:
                 vectorizer = config.vectorizer
                 named_vectors = None
             else:
+                # Neither a vectorizer nor a vector config: every vector was removed
+                # (e.g. all named vector indexes dropped and cleaned up).
+                if not json_output:
+                    click.echo(
+                        f"Note: collection '{collection.name}' has no vectors "
+                        "configured; generated objects will not carry vectors."
+                    )
                 vectorizer = "none"
-                named_vectors = None
+                named_vectors = []
 
             cl_collection = collection.with_consistency_level(cl)
 

@@ -1041,6 +1041,26 @@ def test_create_data_all_vectors_dropped_generates_none(mock_client):
     assert kwargs["vectorizer"] == "none"
 
 
+def test_create_data_all_vectors_removed_generates_none(mock_client, capsys):
+    """After cleanup removes every dropped vector, the schema has neither a vectorizer
+    nor a vector config. No vector is generated, not even an unnamed one."""
+    col = _col_with_named_vectors(None)
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(collection="SkipTest", limit=10, randomize=True)
+        kwargs = prod.call_args.kwargs
+
+    assert kwargs["client_side_named_vectors"] == []
+    assert kwargs["vectorizer"] == "none"
+    assert "has no vectors configured" in capsys.readouterr().out
+
+
 def test_create_data_no_dropped_vectors_unchanged(mock_client, capsys):
     """With no dropped vectors, all named vectors are generated and no note is printed."""
     col = _col_with_named_vectors(
