@@ -1213,3 +1213,61 @@ def test_multi_vector_generates_payload_for_all_named_vectors():
     vector = batch.add_object.call_args.kwargs["vector"]
     assert set(vector.keys()) == {"vec_a", "vec_b"}
     assert all(len(value) == 2 for value in vector.values())
+
+
+def test_multi_vector_payload_follows_each_index_shape():
+    """With --multi_vector, only vectors with a multi-vector index get a multi-vector;
+    a regular index gets a single vector, which is the only shape it accepts."""
+    batch = MagicMock()
+    batch_cm = MagicMock()
+    batch_cm.__enter__.return_value = batch
+    batch_cm.__exit__.return_value = None
+
+    collection = MagicMock()
+    collection.batch.fixed_size.return_value = batch_cm
+    collection.batch.failed_objects = []
+
+    manager = DataManager(MagicMock())
+    manager._DataManager__producer_consumer_ingest(
+        collection=collection,
+        num_objects=1,
+        vectorizer="none",
+        vector_dimensions=4,
+        client_side_named_vectors=["multi_vec", "plain_vec"],
+        uuid=None,
+        dynamic_batch=False,
+        batch_size=1,
+        concurrent_requests=1,
+        multi_vector=True,
+        skip_seed=False,
+        verbose=False,
+        multi_vector_names={"multi_vec"},
+    )
+
+    vector = batch.add_object.call_args.kwargs["vector"]
+    assert len(vector["multi_vec"]) == 2
+    assert all(len(v) == 4 for v in vector["multi_vec"])
+    assert len(vector["plain_vec"]) == 4
+    assert all(isinstance(x, float) for x in vector["plain_vec"])
+
+
+def test_create_data_multi_vector_detects_multi_vector_indexes(mock_client):
+    """--multi_vector passes only the names whose index has a multi-vector config."""
+    multi_vec = _named_vec(dropped=False)
+    plain_vec = _named_vec(dropped=False)
+    plain_vec.vector_index_config.multi_vector = None
+    col = _col_with_named_vectors({"multi_vec": multi_vec, "plain_vec": plain_vec})
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(
+            collection="SkipTest", limit=10, randomize=True, multi_vector=True
+        )
+        kwargs = prod.call_args.kwargs
+
+    assert kwargs["multi_vector_names"] == {"multi_vec"}

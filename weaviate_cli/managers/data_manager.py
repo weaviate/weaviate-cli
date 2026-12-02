@@ -8,7 +8,7 @@ import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Union, Any, Tuple
+from typing import Dict, List, Optional, Set, Union, Any, Tuple
 
 import click
 import numpy as np
@@ -262,6 +262,7 @@ class DataManager:
         multi_vector: bool,
         skip_seed: bool,
         verbose: bool,
+        multi_vector_names: Optional[Set[str]] = None,
     ) -> Tuple[int, List, _ErrorTracker]:
         """Memory-safe producer→queue ingestion with two clear modes:
         - dynamic_batch=True: Fast streaming generation via multiprocessing feeding a single dynamic batcher.
@@ -313,6 +314,10 @@ class DataManager:
         verbose : bool
             If ``True``, enable more verbose progress and error reporting during the
             ingestion process.
+        multi_vector_names : Optional[Set[str]]
+            Named vectors whose index accepts multi-vectors. When ``multi_vector`` is
+            ``True``, only these get a multi-vector and the others get a single vector.
+            ``None`` or empty means every named vector gets a multi-vector.
         Returns
         -------
         Tuple[int, List, _ErrorTracker]
@@ -334,22 +339,22 @@ class DataManager:
         # Shared helper: build vector payload according to vectorizer configuration
         def build_vector() -> (
             Optional[
-                Union[List[float], Dict[str, List[float]], Dict[str, List[List[float]]]]
+                Union[List[float], Dict[str, Union[List[float], List[List[float]]]]]
             ]
         ):
             if client_side_named_vectors is not None:
                 if len(client_side_named_vectors) == 0:
                     return None
-                if multi_vector:
-                    return {
-                        name: [
+                return {
+                    name: (
+                        [
                             (2 * np.random.rand(vector_dimensions) - 1).tolist(),
                             (2 * np.random.rand(vector_dimensions) - 1).tolist(),
                         ]
-                        for name in client_side_named_vectors
-                    }
-                return {
-                    name: (2 * np.random.rand(vector_dimensions) - 1).tolist()
+                        if multi_vector
+                        and (not multi_vector_names or name in multi_vector_names)
+                        else (2 * np.random.rand(vector_dimensions) - 1).tolist()
+                    )
                     for name in client_side_named_vectors
                 }
             if vectorizer != "none":
@@ -743,6 +748,23 @@ class DataManager:
                 vectorizer = "none"
                 named_vectors = []
 
+            # The server rejects a multi-vector sent to a regular index, so under
+            # --multi_vector only vectors with a multi-vector index get one.
+            multi_vector_names = (
+                {
+                    name
+                    for name in named_vectors
+                    if getattr(
+                        config.vector_config[name].vector_index_config,
+                        "multi_vector",
+                        None,
+                    )
+                    is not None
+                }
+                if multi_vector and named_vectors
+                else None
+            )
+
             cl_collection = collection.with_consistency_level(cl)
 
             # Single consumer that feeds the batcher; batcher does its own HTTP parallelism
@@ -759,6 +781,7 @@ class DataManager:
                 multi_vector=multi_vector,
                 skip_seed=skip_seed,
                 verbose=verbose,
+                multi_vector_names=multi_vector_names,
             )
 
             # New compact failure summary (replaces old block)

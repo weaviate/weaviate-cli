@@ -21,7 +21,8 @@ weaviate-cli create data \
 - `--uuid` -- Specific UUID (requires --randomize and --limit=1)
 - `--batch_size` -- Objects per batch (default: 1000)
 - `--concurrent_requests` -- Parallel requests (default: CPU+4, max 32)
-- `--multi_vector` -- Enable multi-vector ingestion
+- `--multi_vector` -- Enable multi-vector ingestion. When named vectors mix index types, only
+  those with an `hnsw_multivector` index get multi-vectors; the others get single vectors
 - `--dynamic_batch` -- Enable dynamic batching (requires --randomize)
 - `--wait_for_indexing` -- Wait for indexing to complete
 - `--verbose` -- Show detailed progress
