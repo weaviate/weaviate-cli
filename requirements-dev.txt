@@ -1,9 +1,4 @@
-# TEMPORARY: weaviate/weaviate-python-client#1991 (alter schema drop vector index) is
-# merged to main but not yet in a released weaviate-client. `update collection
-# --drop_vector_index` needs `collection.config.delete_vector_index()` and
-# `VectorIndexType.NONE`. Track main until a release ships, then swap to a released
-# `weaviate-client>=X`.
-weaviate-client @ git+https://github.com/weaviate/weaviate-python-client.git@main
+weaviate-client>=4.24.0
 click==8.1.7
 twine
 pytest
