@@ -1,9 +1,14 @@
 name: Build and Publish
 
+# PyPI's Trusted Publisher for weaviate-cli names this file and the pypi
+# environment. Renaming either one stops publishing.
 on:
   push:
     tags:
       - '*'
+
+permissions:
+  contents: read
 
 jobs:
   build-package:
@@ -13,21 +18,46 @@ jobs:
         - name: Checkout
           uses: actions/checkout@v5
           with:
+            # setuptools_scm reads the version from the tag.
             fetch-depth: 0
+            persist-credentials: false
         - name: Set up Python 3.11
           uses: actions/setup-python@v6
           with:
             python-version: "3.11"
-        - name: Install dependencies
-          run: pip install -r requirements-dev.txt
-        - name: Build a binary wheel
+        # The publish job uploads these files, so this job installs only build.
+        - name: Install build
+          run: pip install build
+        - name: Build the wheel and the sdist
           run: python -m build
-        - name: Create Wheel Artifacts
+        - name: Check the tag and the built version
+          # A final tag (vX.Y.Z) must point at a commit on main, and every file must
+          # carry its version. Any other tag may point off main, but then every file
+          # must carry a pre-release version.
+          run: |
+            final='^v[0-9]+\.[0-9]+\.[0-9]+$'
+            pre='^[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+|\.dev[0-9]+)$'
+            if [[ $GITHUB_REF_NAME =~ $final ]]; then
+              git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null \
+                || git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+              git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+                || { echo "::error::$GITHUB_REF_NAME does not point at a commit on main"; exit 1; }
+            fi
+            for f in dist/*; do
+              v=$(basename "$f"); v=${v#*-}; v=${v%%-*}; v=${v%.tar.gz}
+              if [[ $GITHUB_REF_NAME =~ $final ]]; then
+                [[ $v == "${GITHUB_REF_NAME#v}" ]] || { echo "::error::$f is $v, tag is $GITHUB_REF_NAME"; exit 1; }
+              else
+                [[ $v =~ $pre ]] || { echo "::error::$f is $v, not a pre-release"; exit 1; }
+              fi
+            done
+        - name: Upload the distributions
           uses: actions/upload-artifact@v5
           with:
-            path: "dist/*.whl"
-            name: weaviate-cli-wheel
+            path: dist/
+            name: weaviate-cli-dist
             retention-days: 30
+            if-no-files-found: error
   gh-release:
       name: Create a GitHub Release on new tags
       needs: [build-package]
@@ -38,7 +68,7 @@ jobs:
         - name: Download build artifact to append to release
           uses: actions/download-artifact@v6
           with:
-            name: weaviate-cli-wheel
+            name: weaviate-cli-dist
             path: dist
         - name: Release
           uses: softprops/action-gh-release@v2
@@ -49,21 +79,16 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     needs: [gh-release]
+    environment: pypi
+    permissions:
+      id-token: write  # PyPI Trusted Publishing
     steps:
-        - name: Checkout
-          uses: actions/checkout@v5
+        - name: Download the distributions
+          uses: actions/download-artifact@v6
           with:
-            fetch-depth: 0
-        - name: Set up Python 3.11
-          uses: actions/setup-python@v6
-          with:
-            python-version: "3.11"
-        - name: Install dependencies
-          run: pip install -r requirements-dev.txt
-        - name: Build a binary wheel
-          run: python -m build
+            name: weaviate-cli-dist
+            path: dist
         - name: Publish distribution 📦 to PyPI on new tags
           uses: pypa/gh-action-pypi-publish@release/v1
           with:
             verbose: true
-            password: ${{ secrets.PYPI_API_TOKEN }}
