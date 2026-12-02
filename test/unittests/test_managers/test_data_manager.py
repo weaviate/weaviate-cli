@@ -935,3 +935,339 @@ class TestCreateDataConcurrentRequestsScaling:
 
         # Single tenant: no reduction
         assert captured_concurrent == [8]
+
+
+# ---------------------------------------------------------------------------
+# create data skips dropped ("none") vector indexes
+# ---------------------------------------------------------------------------
+
+
+def _named_vec(dropped, vectorizer_name="none", new_repr=False):
+    """Mock a named-vector config.
+
+    dropped, new_repr=False => vector_index_config is None (older clients).
+    dropped, new_repr=True  => vector_index_config.vector_index_type() == "none"
+                               (newer clients' _VectorIndexConfigNone).
+    """
+    nv = MagicMock()
+    if dropped and not new_repr:
+        nv.vector_index_config = None
+    elif dropped:
+        nv.vector_index_config.vector_index_type.return_value = "none"
+    else:
+        nv.vector_index_config.vector_index_type.return_value = "hnsw"
+    nv.vectorizer.vectorizer = vectorizer_name
+    return nv
+
+
+def _col_with_named_vectors(vector_config):
+    col = MagicMock()
+    col.name = "SkipTest"
+    col.config.get.return_value = MagicMock(
+        vectorizer=None,  # named-vector collection => empty legacy vectorizer
+        vector_config=vector_config,
+        multi_tenancy_config=MagicMock(
+            enabled=False, auto_tenant_creation=False, auto_tenant_activation=False
+        ),
+    )
+    col.__len__ = MagicMock(return_value=0)
+    return col
+
+
+def test_create_data_skips_dropped_vector_index(mock_client, capsys):
+    """A dropped ("none") named vector is excluded from generated objects."""
+    col = _col_with_named_vectors(
+        {"vec_a": _named_vec(dropped=True), "vec_b": _named_vec(dropped=False)}
+    )
+    _setup_mock_client_with_col(mock_client, col)
+
+    captured = {}
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(collection="SkipTest", limit=10, randomize=True)
+        captured = prod.call_args.kwargs
+
+    # vec_a (dropped) must not be generated; only vec_b is passed through
+    assert captured["client_side_named_vectors"] == ["vec_b"]
+    # informational note surfaced to the user
+    assert "skipping dropped vector index" in capsys.readouterr().out
+
+
+def test_create_data_skips_dropped_vector_index_new_client_repr(mock_client, capsys):
+    """Newer clients report a dropped vector as _VectorIndexConfigNone (its
+    vector_index_type() is 'none'), not None; it must still be skipped."""
+    col = _col_with_named_vectors(
+        {
+            "vec_a": _named_vec(dropped=True, new_repr=True),
+            "vec_b": _named_vec(dropped=False),
+        }
+    )
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(collection="SkipTest", limit=10, randomize=True)
+        captured = prod.call_args.kwargs
+
+    assert captured["client_side_named_vectors"] == ["vec_b"]
+    assert "skipping dropped vector index" in capsys.readouterr().out
+
+
+def test_create_data_all_vectors_dropped_generates_none(mock_client):
+    """When every named vector is dropped, no vectors are generated (empty list)."""
+    col = _col_with_named_vectors(
+        {"vec_a": _named_vec(dropped=True), "vec_b": _named_vec(dropped=True)}
+    )
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(collection="SkipTest", limit=10, randomize=True)
+        kwargs = prod.call_args.kwargs
+
+    assert kwargs["client_side_named_vectors"] == []
+    assert kwargs["vectorizer"] == "none"
+
+
+def test_create_data_all_vectors_removed_generates_none(mock_client, capsys):
+    """After cleanup removes every dropped vector, the schema has neither a vectorizer
+    nor a vector config. No vector is generated, not even an unnamed one."""
+    col = _col_with_named_vectors(None)
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(collection="SkipTest", limit=10, randomize=True)
+        kwargs = prod.call_args.kwargs
+
+    assert kwargs["client_side_named_vectors"] == []
+    assert kwargs["vectorizer"] == "none"
+    assert "has no vectors configured" in capsys.readouterr().out
+
+
+def test_create_data_no_dropped_vectors_unchanged(mock_client, capsys):
+    """With no dropped vectors, all named vectors are generated and no note is printed."""
+    col = _col_with_named_vectors(
+        {"vec_a": _named_vec(dropped=False), "vec_b": _named_vec(dropped=False)}
+    )
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(collection="SkipTest", limit=10, randomize=True)
+        kwargs = prod.call_args.kwargs
+
+    assert sorted(kwargs["client_side_named_vectors"]) == ["vec_a", "vec_b"]
+    assert "skipping dropped vector index" not in capsys.readouterr().out
+
+
+def test_create_data_mixed_named_vector_modes_only_generates_manual_vectors(
+    mock_client,
+):
+    """Auto-vectorized named vectors must not suppress client-side vectors for manual ones."""
+    col = _col_with_named_vectors(
+        {
+            "auto_vec": _named_vec(dropped=False, vectorizer_name="contextionary"),
+            "manual_vec": _named_vec(dropped=False, vectorizer_name="none"),
+        }
+    )
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(collection="SkipTest", limit=10, randomize=True)
+        kwargs = prod.call_args.kwargs
+
+    assert kwargs["vectorizer"] == "contextionary"
+    assert kwargs["client_side_named_vectors"] == ["manual_vec"]
+
+
+def test_create_data_missing_named_vectorizer_does_not_crash(mock_client):
+    """Missing named-vector metadata should not crash mode selection."""
+    unknown_vec = _named_vec(dropped=False)
+    unknown_vec.vectorizer = None
+    col = _col_with_named_vectors(
+        {
+            "unknown_vec": unknown_vec,
+            "auto_vec": _named_vec(dropped=False, vectorizer_name="contextionary"),
+            "manual_vec": _named_vec(dropped=False, vectorizer_name="none"),
+        }
+    )
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(collection="SkipTest", limit=10, randomize=True)
+        kwargs = prod.call_args.kwargs
+
+    assert kwargs["vectorizer"] == "contextionary"
+    assert kwargs["client_side_named_vectors"] == ["manual_vec"]
+
+
+def test_create_data_prefers_auto_vectorizer_regardless_of_named_vector_order(
+    mock_client,
+):
+    """Mixed named-vector collections should not let a leading manual vector force ingest mode."""
+    col = _col_with_named_vectors(
+        {
+            "manual_vec": _named_vec(dropped=False, vectorizer_name="none"),
+            "auto_vec": _named_vec(dropped=False, vectorizer_name="contextionary"),
+        }
+    )
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(collection="SkipTest", limit=10, randomize=True)
+        kwargs = prod.call_args.kwargs
+
+    assert kwargs["vectorizer"] == "contextionary"
+    assert kwargs["client_side_named_vectors"] == ["manual_vec"]
+
+
+def test_create_data_skip_note_suppressed_in_json(mock_client, capsys):
+    """The skip note must not corrupt --json output."""
+    col = _col_with_named_vectors(
+        {"vec_a": _named_vec(dropped=True), "vec_b": _named_vec(dropped=False)}
+    )
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ):
+        manager = DataManager(mock_client)
+        manager.create_data(
+            collection="SkipTest", limit=10, randomize=True, json_output=True
+        )
+
+    assert "skipping dropped vector index" not in capsys.readouterr().out
+
+
+def test_multi_vector_generates_payload_for_all_named_vectors():
+    """Each named vector should receive its own multi-vector payload."""
+    batch = MagicMock()
+    batch_cm = MagicMock()
+    batch_cm.__enter__.return_value = batch
+    batch_cm.__exit__.return_value = None
+
+    collection = MagicMock()
+    collection.batch.fixed_size.return_value = batch_cm
+    collection.batch.failed_objects = []
+
+    manager = DataManager(MagicMock())
+    ingested, failed_objects, error_tracker = (
+        manager._DataManager__producer_consumer_ingest(
+            collection=collection,
+            num_objects=1,
+            vectorizer="none",
+            vector_dimensions=4,
+            client_side_named_vectors=["vec_a", "vec_b"],
+            uuid=None,
+            dynamic_batch=False,
+            batch_size=1,
+            concurrent_requests=1,
+            multi_vector=True,
+            skip_seed=False,
+            verbose=False,
+        )
+    )
+
+    assert ingested == 1
+    assert failed_objects == []
+    assert error_tracker.total == 0
+
+    vector = batch.add_object.call_args.kwargs["vector"]
+    assert set(vector.keys()) == {"vec_a", "vec_b"}
+    assert all(len(value) == 2 for value in vector.values())
+
+
+def test_multi_vector_payload_follows_each_index_shape():
+    """With --multi_vector, only vectors with a multi-vector index get a multi-vector;
+    a regular index gets a single vector, which is the only shape it accepts."""
+    batch = MagicMock()
+    batch_cm = MagicMock()
+    batch_cm.__enter__.return_value = batch
+    batch_cm.__exit__.return_value = None
+
+    collection = MagicMock()
+    collection.batch.fixed_size.return_value = batch_cm
+    collection.batch.failed_objects = []
+
+    manager = DataManager(MagicMock())
+    manager._DataManager__producer_consumer_ingest(
+        collection=collection,
+        num_objects=1,
+        vectorizer="none",
+        vector_dimensions=4,
+        client_side_named_vectors=["multi_vec", "plain_vec"],
+        uuid=None,
+        dynamic_batch=False,
+        batch_size=1,
+        concurrent_requests=1,
+        multi_vector=True,
+        skip_seed=False,
+        verbose=False,
+        multi_vector_names={"multi_vec"},
+    )
+
+    vector = batch.add_object.call_args.kwargs["vector"]
+    assert len(vector["multi_vec"]) == 2
+    assert all(len(v) == 4 for v in vector["multi_vec"])
+    assert len(vector["plain_vec"]) == 4
+    assert all(isinstance(x, float) for x in vector["plain_vec"])
+
+
+def test_create_data_multi_vector_detects_multi_vector_indexes(mock_client):
+    """--multi_vector passes only the names whose index has a multi-vector config."""
+    multi_vec = _named_vec(dropped=False)
+    plain_vec = _named_vec(dropped=False)
+    plain_vec.vector_index_config.multi_vector = None
+    col = _col_with_named_vectors({"multi_vec": multi_vec, "plain_vec": plain_vec})
+    _setup_mock_client_with_col(mock_client, col)
+
+    with patch.object(
+        DataManager,
+        "_DataManager__producer_consumer_ingest",
+        return_value=(10, [], MagicMock(total=0)),
+    ) as prod:
+        manager = DataManager(mock_client)
+        manager.create_data(
+            collection="SkipTest", limit=10, randomize=True, multi_vector=True
+        )
+        kwargs = prod.call_args.kwargs
+
+    assert kwargs["multi_vector_names"] == {"multi_vec"}

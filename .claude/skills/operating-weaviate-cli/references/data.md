@@ -21,7 +21,8 @@ weaviate-cli create data \
 - `--uuid` -- Specific UUID (requires --randomize and --limit=1)
 - `--batch_size` -- Objects per batch (default: 1000)
 - `--concurrent_requests` -- Parallel requests (default: CPU+4, max 32)
-- `--multi_vector` -- Enable multi-vector ingestion
+- `--multi_vector` -- Enable multi-vector ingestion. When named vectors mix index types, only
+  those with an `hnsw_multivector` index get multi-vectors; the others get single vectors
 - `--dynamic_batch` -- Enable dynamic batching (requires --randomize)
 - `--wait_for_indexing` -- Wait for indexing to complete
 - `--verbose` -- Show detailed progress
@@ -30,6 +31,12 @@ weaviate-cli create data \
 - `--auto_tenants N` -- Send data to N auto-created tenants (requires collection with --auto_tenant_creation)
 - `--tenants "T1,T2"` -- Send data to specific tenants
 - `--tenant_suffix` -- Prefix for auto-tenant names (default: "Tenant")
+
+**Dropped vector indexes:** with `--randomize` on a named-vector collection, any vector whose
+index was dropped (`vectorIndexType: "none"`, see `update collection --drop_vector_index`) is
+**skipped automatically** -- generated objects do not carry it, so ingestion keeps working
+instead of failing with "writes targeting it are rejected". A one-line note lists the skipped
+vectors (suppressed under `--json`). Re-ingest the vector after re-creating its index.
 
 ## Update Data
 ```bash

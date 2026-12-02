@@ -10,6 +10,7 @@ from weaviate_cli.utils import (
     ASYNC_REPLICATION_CONFIG_DEPRECATED_KEYS,
     ASYNC_REPLICATION_CONFIG_KEYS,
     ASYNC_REPLICATION_CONFIG_HELP,
+    vector_index_dropped,
 )
 from weaviate.collections import Collection
 from io import StringIO
@@ -535,3 +536,21 @@ def test_warn_removed_async_replication_keys_handles_empty_config(capsys):
 
     client.get_meta.assert_not_called()
     assert capsys.readouterr().out == ""
+
+
+def test_vector_index_dropped_none():
+    # Older clients report a dropped vector's config as None.
+    assert vector_index_dropped(None) is True
+
+
+def test_vector_index_dropped_none_config_object():
+    # Newer clients report it as _VectorIndexConfigNone (vector_index_type() == "none").
+    cfg = MagicMock()
+    cfg.vector_index_type.return_value = "none"
+    assert vector_index_dropped(cfg) is True
+
+
+def test_vector_index_dropped_active_vector():
+    cfg = MagicMock()
+    cfg.vector_index_type.return_value = "hnsw"
+    assert vector_index_dropped(cfg) is False

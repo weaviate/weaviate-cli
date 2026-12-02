@@ -8,7 +8,7 @@ import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Union, Any, Tuple
+from typing import Dict, List, Optional, Set, Union, Any, Tuple
 
 import click
 import numpy as np
@@ -30,7 +30,7 @@ from weaviate_cli.defaults import (
     UpdateDataDefaults,
     DeleteDataDefaults,
 )
-from weaviate_cli.utils import pp_objects
+from weaviate_cli.utils import pp_objects, vector_index_dropped
 
 PROPERTY_NAME_MAPPING = {
     "releaseDate": "release_date",
@@ -254,7 +254,7 @@ class DataManager:
         num_objects: int,
         vectorizer: str,
         vector_dimensions: int,
-        named_vectors: Optional[List[str]],
+        client_side_named_vectors: Optional[List[str]],
         uuid: Optional[str],
         dynamic_batch: bool,
         batch_size: int,
@@ -262,6 +262,7 @@ class DataManager:
         multi_vector: bool,
         skip_seed: bool,
         verbose: bool,
+        multi_vector_names: Optional[Set[str]] = None,
     ) -> Tuple[int, List, _ErrorTracker]:
         """Memory-safe producer→queue ingestion with two clear modes:
         - dynamic_batch=True: Fast streaming generation via multiprocessing feeding a single dynamic batcher.
@@ -281,10 +282,10 @@ class DataManager:
         vector_dimensions : int
             Dimensionality of the generated vector(s) when ``vectorizer == "none"``.
             Should match the collection configuration for the relevant vectorizer(s).
-        named_vectors : Optional[List[str]]
-            Optional list of named vector keys to populate when generating client-side
-            vectors. If ``None``, a single unnamed vector is generated. If provided,
-            one vector per name is generated (or multiple per name when
+        client_side_named_vectors : Optional[List[str]]
+            Optional list of named vector keys that require client-side vector
+            generation. If ``None``, a single unnamed vector is generated. If
+            provided, one vector per name is generated (or multiple per name when
             ``multi_vector`` is ``True``).
         uuid : Optional[str]
             Optional fixed UUID to assign to all generated objects. If ``None``, UUIDs
@@ -313,6 +314,10 @@ class DataManager:
         verbose : bool
             If ``True``, enable more verbose progress and error reporting during the
             ingestion process.
+        multi_vector_names : Optional[Set[str]]
+            Named vectors whose index accepts multi-vectors. When ``multi_vector`` is
+            ``True``, only these get a multi-vector and the others get a single vector.
+            ``None`` or empty means every named vector gets a multi-vector.
         Returns
         -------
         Tuple[int, List, _ErrorTracker]
@@ -334,24 +339,27 @@ class DataManager:
         # Shared helper: build vector payload according to vectorizer configuration
         def build_vector() -> (
             Optional[
-                Union[List[float], Dict[str, List[float]], Dict[str, List[List[float]]]]
+                Union[List[float], Dict[str, Union[List[float], List[List[float]]]]]
             ]
         ):
+            if client_side_named_vectors is not None:
+                if len(client_side_named_vectors) == 0:
+                    return None
+                return {
+                    name: (
+                        [
+                            (2 * np.random.rand(vector_dimensions) - 1).tolist(),
+                            (2 * np.random.rand(vector_dimensions) - 1).tolist(),
+                        ]
+                        if multi_vector
+                        and (not multi_vector_names or name in multi_vector_names)
+                        else (2 * np.random.rand(vector_dimensions) - 1).tolist()
+                    )
+                    for name in client_side_named_vectors
+                }
             if vectorizer != "none":
                 return None
-            if multi_vector and named_vectors and len(named_vectors) > 0:
-                return {
-                    named_vectors[0]: [
-                        (2 * np.random.rand(vector_dimensions) - 1).tolist(),
-                        (2 * np.random.rand(vector_dimensions) - 1).tolist(),
-                    ]
-                }
-            if named_vectors is None:
-                return (2 * np.random.rand(vector_dimensions) - 1).tolist()
-            return {
-                name: (2 * np.random.rand(vector_dimensions) - 1).tolist()
-                for name in named_vectors
-            }
+            return (2 * np.random.rand(vector_dimensions) - 1).tolist()
 
         base_seed: Optional[int] = 42 if not skip_seed else None
 
@@ -668,17 +676,94 @@ class DataManager:
             # Determine vector dimensions based on vectorizer
             config = collection.config.get()
 
+            def get_named_vectorizer(name: str) -> Optional[str]:
+                vectorizer_config = getattr(
+                    config.vector_config[name], "vectorizer", None
+                )
+                return (
+                    getattr(vectorizer_config, "vectorizer", None)
+                    if vectorizer_config is not None
+                    else None
+                )
+
             if not config.vectorizer and config.vector_config:
-                named_vectors = list(config.vector_config.keys())
-                vectorizer = config.vector_config[
-                    named_vectors[0]
-                ].vectorizer.vectorizer
+                all_named_vectors = list(config.vector_config.keys())
+                # Skip vectors whose index was dropped (vectorIndexType "none"): the
+                # server rejects any object carrying a vector that targets a dropped
+                # index, which would fail every batch.
+                named_vectors = [
+                    name
+                    for name in all_named_vectors
+                    if not vector_index_dropped(
+                        config.vector_config[name].vector_index_config
+                    )
+                ]
+                named_vectorizers = {
+                    name: get_named_vectorizer(name) for name in named_vectors
+                }
+                explicit_manual_named_vectors = [
+                    name
+                    for name, named_vectorizer in named_vectorizers.items()
+                    if named_vectorizer == "none"
+                ]
+                explicit_auto_vectorized_named_vectors = [
+                    name
+                    for name, named_vectorizer in named_vectorizers.items()
+                    if named_vectorizer not in (None, "none")
+                ]
+                dropped_vectors = [
+                    name for name in all_named_vectors if name not in named_vectors
+                ]
+                if dropped_vectors and not json_output:
+                    click.echo(
+                        f"Note: skipping dropped vector index(es) "
+                        f"{', '.join(dropped_vectors)} (vectorIndexType 'none'); "
+                        "generated objects will not carry these vectors."
+                    )
+                vectorizer = (
+                    named_vectorizers[explicit_auto_vectorized_named_vectors[0]]
+                    if explicit_auto_vectorized_named_vectors
+                    else "none"
+                )
+                named_vectors = (
+                    explicit_manual_named_vectors
+                    if explicit_auto_vectorized_named_vectors
+                    else [
+                        name
+                        for name in named_vectors
+                        if named_vectorizers[name] in (None, "none")
+                    ]
+                )
             elif config.vectorizer:
                 vectorizer = config.vectorizer
                 named_vectors = None
             else:
+                # Neither a vectorizer nor a vector config: every vector was removed
+                # (e.g. all named vector indexes dropped and cleaned up).
+                if not json_output:
+                    click.echo(
+                        f"Note: collection '{collection.name}' has no vectors "
+                        "configured; generated objects will not carry vectors."
+                    )
                 vectorizer = "none"
-                named_vectors = None
+                named_vectors = []
+
+            # The server rejects a multi-vector sent to a regular index, so under
+            # --multi_vector only vectors with a multi-vector index get one.
+            multi_vector_names = (
+                {
+                    name
+                    for name in named_vectors
+                    if getattr(
+                        config.vector_config[name].vector_index_config,
+                        "multi_vector",
+                        None,
+                    )
+                    is not None
+                }
+                if multi_vector and named_vectors
+                else None
+            )
 
             cl_collection = collection.with_consistency_level(cl)
 
@@ -688,7 +773,7 @@ class DataManager:
                 num_objects=num_objects,
                 vectorizer=vectorizer,
                 vector_dimensions=vector_dimensions or 1536,
-                named_vectors=named_vectors,
+                client_side_named_vectors=named_vectors,
                 uuid=uuid,
                 dynamic_batch=dynamic_batch,
                 batch_size=batch_size,
@@ -696,6 +781,7 @@ class DataManager:
                 multi_vector=multi_vector,
                 skip_seed=skip_seed,
                 verbose=verbose,
+                multi_vector_names=multi_vector_names,
             )
 
             # New compact failure summary (replaces old block)
@@ -1480,7 +1566,6 @@ class DataManager:
         elif search_type == "keyword":
             response = collection.with_consistency_level(cl).query.bm25(
                 query=query,
-                return_objects=True,
                 return_metadata=MetadataQuery(score=True, explain_score=True),
                 limit=num_objects,
             )
