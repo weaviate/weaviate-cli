@@ -8,6 +8,7 @@ weaviate-cli create backup --backend s3 --backup_id my-backup --wait --json
 weaviate-cli create backup --backend s3 --backup_id my-backup --include "Movies,Books" --wait --json
 weaviate-cli create backup --backend gcs --backup_id my-backup --exclude "TempData" --cpu_for_backup 60 --json
 weaviate-cli create backup --backend s3 --backup_id my-incremental-backup --incremental_base_backup_id my-backup --json
+weaviate-cli create backup --backend s3 --backup_id my-backup --users_include "alice,bob" --roles_include "admin,viewer" --json
 ```
 
 ## Check Backup Status
@@ -25,6 +26,7 @@ weaviate-cli get backup --backend s3 --backup_id my-backup --restore --json
 weaviate-cli restore backup --backend s3 --backup_id my-backup --wait --json
 weaviate-cli restore backup --backend s3 --backup_id my-backup --include "Movies" --wait --json
 weaviate-cli restore backup --backend s3 --backup_id my-backup --override-alias --wait --json
+weaviate-cli restore backup --backend s3 --backup_id my-backup --users_restore --roles_restore --wait --json
 ```
 
 ## Cancel Backup
@@ -42,11 +44,15 @@ weaviate-cli cancel backup --backend s3 --backup_id my-backup --json
 - `--wait` -- Wait for completion
 - `--cpu_for_backup` -- CPU percentage for backup (default: 40)
 - `--incremental_base_backup_id` -- Backup ID of a previous backup to create an incremental backup from. Requires Weaviate 1.34+.
+- `--users_include` -- Comma-separated users to include in the backup. Accepts `*` and `?` wildcards. If omitted, all users are included.
+- `--roles_include` -- Comma-separated roles to include in the backup. Accepts `*` and `?` wildcards. If omitted, all roles are included.
 
 **Restore:**
 - `--backend`, `--backup_id` -- Same as create
 - `--include`, `--exclude` -- Filter which collections to restore
 - `--wait` -- Wait for completion
+- `--users_restore` -- Restore all users contained in the backup
+- `--roles_restore` -- Restore all roles contained in the backup
 - `--override-alias` -- Override alias conflicts during restore. Use when the backup contains a collection with an alias that differs from the current cluster state (e.g., the backup had alias `Movies` pointing to `Movies_v1`, but the cluster now has `Movies` pointing to `Movies_v2`). Without this flag, the restore will fail due to the alias conflict.
 
 ## Prerequisites

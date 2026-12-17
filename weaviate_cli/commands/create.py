@@ -432,6 +432,16 @@ def create_tenants_cli(
     help="The backup_id of the previous backup to create an incremental backup from.",
 )
 @click.option(
+    "--users_include",
+    default=CreateBackupDefaults.users_include,
+    help="Comma separated list of users to include in the backup. Accepts '*' and '?' wildcards. If not provided, all users will be included.",
+)
+@click.option(
+    "--roles_include",
+    default=CreateBackupDefaults.roles_include,
+    help="Comma separated list of roles to include in the backup. Accepts '*' and '?' wildcards. If not provided, all roles will be included.",
+)
+@click.option(
     "--json", "json_output", is_flag=True, default=False, help="Output in JSON format."
 )
 @click.pass_context
@@ -444,6 +454,8 @@ def create_backup_cli(
     wait,
     cpu_for_backup,
     incremental_base_backup_id,
+    users_include,
+    roles_include,
     json_output,
 ):
     """Create a backup in Weaviate."""
@@ -460,6 +472,8 @@ def create_backup_cli(
             wait=wait,
             cpu_for_backup=cpu_for_backup,
             incremental_base_backup_id=incremental_base_backup_id,
+            users_include=users_include,
+            roles_include=roles_include,
             json_output=json_output,
         )
     except Exception as e:

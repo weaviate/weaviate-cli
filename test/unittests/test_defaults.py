@@ -130,6 +130,32 @@ def test_create_backup_defaults(runner):
     assert CreateBackupDefaults.cpu_for_backup == CreateBackupDefaults.cpu_for_backup
     assert CreateBackupDefaults.users_include is None
     assert CreateBackupDefaults.roles_include is None
+    call_kwargs = mock_client.backup.create.call_args.kwargs
+    assert call_kwargs["include_users"] is None
+    assert call_kwargs["include_roles"] is None
+
+
+def test_create_backup_users_roles_options(runner):
+    # Create mock context with config
+    ctx = click.Context(create_backup_cli)
+    ctx.obj = {"config": MagicMock()}
+    mock_client = MagicMock()
+    mock_client.collections.exists.return_value = True
+    mock_client.get_meta.return_value = {"version": "1.24.0"}
+    mock_client.backup.create.return_value = MagicMock(
+        status=MagicMock(value="SUCCESS")
+    )
+    ctx.obj["config"].get_client.return_value = mock_client
+
+    result = runner.invoke(
+        create_backup_cli,
+        ["--users_include", "alice,bob", "--roles_include", "admin,viewer"],
+        obj=ctx.obj,
+    )
+    assert result.exit_code == 0, result.output
+    call_kwargs = mock_client.backup.create.call_args.kwargs
+    assert call_kwargs["include_users"] == ["alice", "bob"]
+    assert call_kwargs["include_roles"] == ["admin", "viewer"]
 
 
 def test_create_data_defaults(runner):
@@ -309,6 +335,28 @@ def test_restore_backup_defaults(runner):
     assert RestoreBackupDefaults.exclude == RestoreBackupDefaults.exclude
     assert RestoreBackupDefaults.users_restore is False
     assert RestoreBackupDefaults.roles_restore is False
+    mock_client = ctx.obj["config"].get_client.return_value
+    call_kwargs = mock_client.backup.restore.call_args.kwargs
+    assert call_kwargs["users_restore"] is None
+    assert call_kwargs["roles_restore"] is None
+
+
+def test_restore_backup_users_roles_options(runner):
+    # Create mock context with config
+    ctx = click.Context(restore_backup_cli)
+    ctx.obj = {"config": MagicMock()}
+    ctx.obj["config"].get_client = MagicMock()
+
+    result = runner.invoke(
+        restore_backup_cli,
+        ["--users_restore", "--roles_restore"],
+        obj=ctx.obj,
+    )
+    assert result.exit_code == 0, result.output
+    mock_client = ctx.obj["config"].get_client.return_value
+    call_kwargs = mock_client.backup.restore.call_args.kwargs
+    assert call_kwargs["users_restore"] == "all"
+    assert call_kwargs["roles_restore"] == "all"
 
 
 def test_update_collection_defaults(runner):

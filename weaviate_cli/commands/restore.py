@@ -44,11 +44,32 @@ def restore() -> None:
     help="Override the alias of the collection (default: False).",
 )
 @click.option(
+    "--users_restore",
+    is_flag=True,
+    default=RestoreBackupDefaults.users_restore,
+    help="Restore all users contained in the backup (default: False).",
+)
+@click.option(
+    "--roles_restore",
+    is_flag=True,
+    default=RestoreBackupDefaults.roles_restore,
+    help="Restore all roles contained in the backup (default: False).",
+)
+@click.option(
     "--json", "json_output", is_flag=True, default=False, help="Output in JSON format."
 )
 @click.pass_context
 def restore_backup_cli(
-    ctx, backend, include, exclude, backup_id, wait, override_alias, json_output
+    ctx,
+    backend,
+    include,
+    exclude,
+    backup_id,
+    wait,
+    override_alias,
+    users_restore,
+    roles_restore,
+    json_output,
 ):
     """Restore a backup in Weaviate."""
 
@@ -63,6 +84,8 @@ def restore_backup_cli(
             exclude=exclude,
             wait=wait,
             override_alias=override_alias,
+            users_restore=users_restore,
+            roles_restore=roles_restore,
             json_output=json_output,
         )
     except Exception as e:
