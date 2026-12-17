@@ -10,7 +10,7 @@ import random
 import semver
 import weaviate
 from weaviate.rbac.models import Permissions, RoleScope, PermissionsCreateType
-from typing import Callable, Optional, Union, List
+from typing import Callable, Dict, Optional, Union, List
 
 
 def get_client_from_context(ctx: click.Context) -> weaviate.WeaviateClient:
@@ -247,7 +247,9 @@ def parse_permission(perm: str) -> PermissionsCreateType:
     - Partial CRUD: cr_collections:Movies (create+read)
     - Role permissions: read_roles, update_roles, delete_roles, create_roles
     - Cluster permissions: read_cluster
-    - Backup permissions: manage_backups
+    - Backup permissions: manage_backups, read_backups. Targets: manage_backups (all
+      collections, roles and users), manage_backups:Movies (collections only),
+      manage_backups:collection:Movies, manage_backups:role:admin, manage_backups:user:alice
     - Collections permissions: create_collections, read_collections, update_collections, delete_collections
     - Tenants permissions: create_tenants, read_tenants, update_tenants, delete_tenants
     - Data permissions: create_data, read_data, update_data, delete_data
@@ -273,18 +275,22 @@ def parse_permission(perm: str) -> PermissionsCreateType:
     ]
     crud_resources = ["collections", "data", "tenants", "roles", "users", "aliases"]
     parts = perm.split(":")
-    # Only read_nodes  and *_roles, *_tenants, *_aliases can have 3 parts: read_nodes:verbosity:collection, read_roles:role:scope, read_tenants:collection:tenant, read_aliases:collection:alias
+    # Only read_nodes and *_roles, *_tenants, *_aliases, *_backups can have 3 parts: read_nodes:verbosity:collection, read_roles:role:scope, read_tenants:collection:tenant, read_aliases:collection:alias, manage_backups:target:names
     if len(parts) > 3 or (
         (
-            parts[0].split("_")[-1] not in ["roles", "tenants", "aliases"]
+            parts[0].split("_")[-1] not in ["roles", "tenants", "aliases", "backups"]
             and parts[0] not in ["read_nodes"]
         )
         and len(parts) > 2
     ):
         raise ValueError(
-            f"Invalid permission format: {perm}. Expected format: action:collection/role/user/verbosity:scope/tenant/alias. Example: create_roles:custom:all, crud_collections:Movies, crud_aliases:Movies, create_users:admin-user, read_nodes:verbose:Movies, read_tenants:Movies:tenant1, read_aliases:Movies:alias1"
+            f"Invalid permission format: {perm}. Expected format: action:collection/role/user/verbosity:scope/tenant/alias. Example: create_roles:custom:all, crud_collections:Movies, crud_aliases:Movies, create_users:admin-user, read_nodes:verbose:Movies, read_tenants:Movies:tenant1, read_aliases:Movies:alias1, manage_backups:role:admin"
         )
     action = parts[0]
+
+    # Backup permissions target collections, roles or users and are handled separately
+    if action in ["manage_backups", "read_backups"]:
+        return _create_backup_permission(action=action, parts=parts)
     role = parts[1] if len(parts) > 1 and "roles" in action else "*"
     role_scope = parts[2] if len(parts) > 2 and "roles" in action else None
     tenant = parts[2].split(",") if len(parts) > 2 and "tenants" in action else None
@@ -315,7 +321,6 @@ def parse_permission(perm: str) -> PermissionsCreateType:
     # Handle standalone permissions first
     if action in [
         "read_cluster",
-        "manage_backups",
         "read_nodes",
         "assign_and_revoke_users",
     ]:
@@ -374,6 +379,45 @@ def parse_permission(perm: str) -> PermissionsCreateType:
     raise ValueError(f"Invalid permission action: {action}")
 
 
+def _create_backup_permission(action: str, parts: List[str]) -> PermissionsCreateType:
+    """Create backup permissions on collections, roles or users.
+
+    Supported forms:
+    - manage_backups                      -> every collection, role and user
+    - manage_backups:Movies,Books         -> the listed collections only
+    - manage_backups:collection:Movies    -> the listed collections only
+    - manage_backups:role:admin,viewer    -> the listed roles only
+    - manage_backups:user:alice           -> the listed users only
+    The same forms apply to read_backups.
+    """
+    read = action == "read_backups"
+    manage = action == "manage_backups"
+
+    if len(parts) == 1:
+        return Permissions.backup(
+            collection="*", role="*", user="*", read=read, manage=manage
+        )
+
+    if len(parts) == 2:
+        target, names = "collection", parts[1]
+    else:
+        target, names = parts[1], parts[2]
+
+    valid_targets = ["collection", "role", "user"]
+    if target not in valid_targets:
+        raise ValueError(
+            f"Invalid backup target: {target}. Expected one of {', '.join(valid_targets)}. Example: {action}:role:admin"
+        )
+
+    targets: Dict[str, Union[str, List[str]]] = {
+        "collection": [],
+        "role": [],
+        "user": [],
+    }
+    targets[target] = names.split(",")
+    return Permissions.backup(read=read, manage=manage, **targets)
+
+
 def _create_permission(
     action: Union[str, Sequence[str]],
     resource: str,
@@ -392,8 +436,6 @@ def _create_permission(
     #     return Permissions.users(manage=True)
     if resource == "cluster":
         return Permissions.cluster(read=True)
-    elif resource == "backups":
-        return Permissions.backup(manage=True, collection=collection)
     elif resource == "nodes":
         if verbosity == "minimal":
             if collection != "*":

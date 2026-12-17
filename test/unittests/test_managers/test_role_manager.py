@@ -1,6 +1,7 @@
 import json
 import pytest
 from unittest.mock import MagicMock, patch
+from weaviate.rbac.models import BackupsAction, BackupsPermissionOutput, Role
 from weaviate_cli.managers.role_manager import RoleManager
 
 
@@ -204,3 +205,100 @@ def test_revoke_permission_error(role_manager, mock_client):
             )
 
     assert "Error revoking permission" in str(exc_info.value)
+
+
+# ---------------------------------------------------------------------------
+# role_to_dict / print_role — backup permissions on collections, roles and users
+# ---------------------------------------------------------------------------
+
+
+def _make_role_with_backups(backups_permissions) -> Role:
+    """Build a Role whose only permissions are the given backup permissions."""
+    return Role(
+        name="backup-role",
+        alias_permissions=[],
+        cluster_permissions=[],
+        collections_permissions=[],
+        data_permissions=[],
+        roles_permissions=[],
+        users_permissions=[],
+        backups_permissions=backups_permissions,
+        mcp_permissions=[],
+        nodes_permissions=[],
+        tenants_permissions=[],
+        replicate_permissions=[],
+        groups_permissions=[],
+    )
+
+
+def test_role_to_dict_backups_on_collections_roles_and_users():
+    role = _make_role_with_backups(
+        [
+            BackupsPermissionOutput(
+                collection="Movies", actions={BackupsAction.MANAGE}
+            ),
+            BackupsPermissionOutput(
+                collection="", role="admin", actions={BackupsAction.READ}
+            ),
+            BackupsPermissionOutput(
+                collection="",
+                user="alice",
+                actions={BackupsAction.READ, BackupsAction.MANAGE},
+            ),
+        ]
+    )
+
+    data = RoleManager.role_to_dict(role)
+
+    backups = data["permissions"]["backups"]
+    assert backups[0] == {
+        "collection": "Movies",
+        "role": None,
+        "user": None,
+        "actions": ["manage_backups"],
+    }
+    assert backups[1] == {
+        "collection": None,
+        "role": "admin",
+        "user": None,
+        "actions": ["read_backups"],
+    }
+    assert backups[2]["collection"] is None
+    assert backups[2]["user"] == "alice"
+    assert sorted(backups[2]["actions"]) == ["manage_backups", "read_backups"]
+    json.dumps(data)  # must stay JSON-serializable
+
+
+def test_print_role_backups_on_collections_roles_and_users(role_manager, capsys):
+    role = _make_role_with_backups(
+        [
+            BackupsPermissionOutput(
+                collection="Movies", actions={BackupsAction.MANAGE}
+            ),
+            BackupsPermissionOutput(
+                collection="", role="admin", actions={BackupsAction.READ}
+            ),
+            BackupsPermissionOutput(
+                collection="", user="alice", actions={BackupsAction.MANAGE}
+            ),
+        ]
+    )
+
+    role_manager.print_role(role)
+
+    out = capsys.readouterr().out
+    assert "Backups Permissions:" in out
+    assert "Collection: Movies, Action: manage_backups" in out
+    assert "Role: admin, Action: read_backups" in out
+    assert "User: alice, Action: manage_backups" in out
+
+
+def test_print_role_backups_wildcard_collection(role_manager, capsys):
+    role = _make_role_with_backups(
+        [BackupsPermissionOutput(collection="*", actions={BackupsAction.MANAGE})]
+    )
+
+    role_manager.print_role(role)
+
+    out = capsys.readouterr().out
+    assert "Collection: *, Action: manage_backups" in out

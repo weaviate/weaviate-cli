@@ -283,15 +283,62 @@ def test_parse_permission_users():
 
 
 def test_parse_permission_backups():
-    # Test basic backup permissions
+    # Test basic backup permissions: a bare collection list targets collections only
     assert parse_permission("manage_backups:Movies") == Permissions.backup(
-        collection="Movies", manage=True
+        collection="Movies", role=[], user=[], manage=True
     )
 
     # Test multiple collections
     assert parse_permission("manage_backups:Movies,Books,Films") == Permissions.backup(
-        collection=["Movies", "Books", "Films"], manage=True
+        collection=["Movies", "Books", "Films"], role=[], user=[], manage=True
     )
+
+    # Test explicit collection target
+    assert parse_permission("manage_backups:collection:Movies") == Permissions.backup(
+        collection="Movies", role=[], user=[], manage=True
+    )
+
+    # Test no target covers every collection, role and user
+    assert parse_permission("manage_backups") == Permissions.backup(
+        collection="*", role="*", user="*", manage=True
+    )
+    assert parse_permission("read_backups") == Permissions.backup(
+        collection="*", role="*", user="*", read=True
+    )
+
+
+def test_parse_permission_backups_roles_and_users():
+    # Test role target
+    assert parse_permission("manage_backups:role:admin") == Permissions.backup(
+        role="admin", collection=[], user=[], manage=True
+    )
+    assert parse_permission("read_backups:role:admin,viewer") == Permissions.backup(
+        role=["admin", "viewer"], collection=[], user=[], read=True
+    )
+
+    # Test user target
+    assert parse_permission("manage_backups:user:alice") == Permissions.backup(
+        user="alice", collection=[], role=[], manage=True
+    )
+    assert parse_permission("read_backups:user:alice,bob") == Permissions.backup(
+        user=["alice", "bob"], collection=[], role=[], read=True
+    )
+
+    # Test wildcard role and user targets
+    assert parse_permission("manage_backups:role:*") == Permissions.backup(
+        role="*", collection=[], user=[], manage=True
+    )
+    assert parse_permission("manage_backups:user:*") == Permissions.backup(
+        user="*", collection=[], role=[], manage=True
+    )
+
+    # Test invalid target
+    with pytest.raises(ValueError, match="Invalid backup target: tenant"):
+        parse_permission("manage_backups:tenant:Movies")
+
+    # Test too many parts
+    with pytest.raises(ValueError, match="Invalid permission format"):
+        parse_permission("manage_backups:role:admin:extra")
 
 
 def test_parse_permission_nodes():
@@ -386,8 +433,8 @@ def test_parse_permission_invalid():
     with pytest.raises(ValueError, match="Invalid permission action: create_cluster"):
         parse_permission("create_cluster")
 
-    with pytest.raises(ValueError, match="Invalid permission action: read_backups"):
-        parse_permission("read_backups")
+    with pytest.raises(ValueError, match="Invalid permission action: delete_backups"):
+        parse_permission("delete_backups")
 
     with pytest.raises(ValueError, match="Invalid permission action: update_nodes"):
         parse_permission("update_nodes")

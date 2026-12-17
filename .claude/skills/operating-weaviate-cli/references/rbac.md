@@ -79,7 +79,9 @@ Permissions use the format `action:target`. Multiple permissions can be specifie
 | Aliases | `create_aliases`, `read_aliases`, `update_aliases`, `delete_aliases` |
 | Cluster | `read_cluster` |
 | Nodes | `read_nodes` |
-| Backups | `manage_backups` |
+| Backups | `manage_backups`, `read_backups` |
+
+**Backup targets:** a backup permission covers collections, roles or users. `manage_backups` alone covers every collection, role and user. `manage_backups:Movies` or `manage_backups:collection:Movies` covers only the listed collections. `manage_backups:role:admin` and `manage_backups:user:alice` cover only the listed roles or users. Role and user targets require Weaviate 1.42+.
 
 **CRUD shorthands:** `crud_collections`, `crud_data`, `crud_tenants`, `crud_roles`, `crud_users`, `crud_aliases`, `cud_data`, `rd_data`, `cud_tenants`, `rd_tenants`, `rd_collections`, `cud_aliases`, `rd_aliases`
 
@@ -94,6 +96,8 @@ Any combination of `c`, `r`, `u`, `d` prefix letters works (e.g., `cr_collection
 -p read_nodes:verbose:Movies
 -p read_nodes:minimal
 -p manage_backups:Movies
+-p manage_backups:role:admin,viewer
+-p read_backups:user:alice
 -p read_cluster
 ```
 

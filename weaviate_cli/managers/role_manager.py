@@ -192,7 +192,9 @@ class RoleManager:
         if role.backups_permissions:
             role_data["permissions"]["backups"] = [
                 {
-                    "collection": str(p.collection),
+                    "collection": p.collection if p.collection else None,
+                    "role": p.role,
+                    "user": p.user,
                     "actions": [a.value for a in p.actions],
                 }
                 for p in role.backups_permissions
@@ -279,8 +281,15 @@ class RoleManager:
         if role.backups_permissions:
             print("\nBackups Permissions:")
             for perm in role.backups_permissions:
+                # A backup permission targets exactly one of a collection, a role or a user
+                if perm.role is not None:
+                    target = f"Role: {perm.role}"
+                elif perm.user is not None:
+                    target = f"User: {perm.user}"
+                else:
+                    target = f"Collection: {perm.collection or '*'}"
                 print(
-                    f"  - Collection: {perm.collection}, Action: {', '.join([action.value for action in perm.actions])}"
+                    f"  - {target}, Action: {', '.join([action.value for action in perm.actions])}"
                 )
 
         if role.roles_permissions:

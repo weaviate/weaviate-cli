@@ -1,4 +1,5 @@
-weaviate-client@git+https://github.com/weaviate/weaviate-python-client.git@feat/support-users&roles-backup-perms
+
+weaviate-client@git+https://github.com/weaviate/weaviate-python-client.git@main
 click==8.1.7
 twine
 pytest
